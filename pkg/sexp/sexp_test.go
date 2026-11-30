@@ -1,6 +1,7 @@
 package sexp
 
 import (
+	"math"
 	"reflect"
 	"testing"
 )
@@ -61,6 +62,7 @@ func TestMarshal(t *testing.T) {
 		{nil, "()"},
 		{42.0, "42"},
 		{-1.5, "-1.5"},
+		{math.Copysign(0, -1), "0"},
 		{1e6, "1000000"},
 		{0.000001, "0.000001"},
 		{1e21, "1e+21"},

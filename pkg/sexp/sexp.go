@@ -253,6 +253,10 @@ func marshal(b *strings.Builder, v any) error {
 	case nil:
 		b.WriteString("()")
 	case float64:
+		// -0 compares equal to 0, so it prints as 0 too.
+		if v == 0 {
+			v = 0
+		}
 		// Plain notation for everyday magnitudes, exponents only at the extremes.
 		f := byte('g')
 		if a := math.Abs(v); a == 0 || (a >= 1e-6 && a < 1e21) {
