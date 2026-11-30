@@ -4,7 +4,6 @@ import (
 	"errors"
 	"fmt"
 	"math"
-	"reflect"
 	"slices"
 	"strings"
 	"unicode/utf8"
@@ -84,7 +83,7 @@ func add(args []any) (any, error) {
 	for _, f := range n {
 		sum += f
 	}
-	return sum, nil
+	return finite("+", sum)
 }
 
 func mul(args []any) (any, error) {
@@ -96,7 +95,7 @@ func mul(args []any) (any, error) {
 	for _, f := range n {
 		prod *= f
 	}
-	return prod, nil
+	return finite("*", prod)
 }
 
 func sub(args []any) (any, error) {
@@ -114,7 +113,7 @@ func sub(args []any) (any, error) {
 	for _, f := range n[1:] {
 		r -= f
 	}
-	return r, nil
+	return finite("-", r)
 }
 
 func div(args []any) (any, error) {
@@ -135,7 +134,7 @@ func div(args []any) (any, error) {
 		}
 		r /= f
 	}
-	return r, nil
+	return finite("/", r)
 }
 
 // compare chains ok over adjacent arguments, as in (< 1 2 3).
@@ -639,16 +638,14 @@ func islist(v any) bool {
 
 func isproc(v any) bool {
 	switch v.(type) {
-	case Proc, *Lambda:
+	case *Builtin, *Lambda:
 		return true
 	}
 	return false
 }
 
-// eq compares lists by identity and everything else by value. Pairs are
-// values, not references, so they compare by their parts. Go cannot compare
-// funcs; built-ins compare by code pointer, so closures made by the same
-// constructor (such as < and >) are indistinguishable.
+// eq compares lists and procedures by identity and everything else by
+// value. Pairs are values, not references, so they compare by their parts.
 func eq(a, b any) bool {
 	switch x := a.(type) {
 	case []any:
@@ -657,10 +654,7 @@ func eq(a, b any) bool {
 	case sexp.Pair:
 		y, ok := b.(sexp.Pair)
 		return ok && eq(x[0], y[0]) && eq(x[1], y[1])
-	case Proc:
-		y, ok := b.(Proc)
-		return ok && reflect.ValueOf(x).Pointer() == reflect.ValueOf(y).Pointer()
-	case nil, float64, bool, string, sexp.Symbol, *Lambda:
+	case nil, float64, bool, string, sexp.Symbol, *Builtin, *Lambda:
 		return a == b
 	}
 	return false
@@ -758,6 +752,14 @@ func index(name string, v any, hi int) (int, error) {
 		return 0, fmt.Errorf("%s: bad index: %s", name, show(v))
 	}
 	return int(f), nil
+}
+
+// finite rejects infinite results, so infinity and NaN never become values.
+func finite(name string, f float64) (any, error) {
+	if math.IsInf(f, 0) || math.IsNaN(f) {
+		return nil, fmt.Errorf("%s: numeric overflow", name)
+	}
+	return f, nil
 }
 
 // ints wants two whole numbers with a non-zero divisor.

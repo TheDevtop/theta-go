@@ -11,7 +11,15 @@ import (
 type (
 	Proc func(args []any) (any, error)
 
+	// Builtin is a named Go procedure. Procedures are pointers so that
+	// eq? can compare them; Go cannot compare funcs.
+	Builtin struct {
+		name string
+		fn   Proc
+	}
+
 	Lambda struct {
+		name   string // set by define and named let; "" if anonymous
 		params []sexp.Symbol
 		rest   sexp.Symbol // binds remaining args as a list; "" if none
 		body   []any
@@ -28,7 +36,7 @@ type (
 func NewEnv() *Env {
 	env := newEnv(nil)
 	for name, f := range builtins {
-		env.vars[name] = f
+		env.vars[name] = &Builtin{name: string(name), fn: f}
 	}
 	return env
 }
@@ -214,8 +222,8 @@ func Eval(x any, env *Env) (any, error) {
 			}
 		}
 		switch f := f.(type) {
-		case Proc:
-			return f(args)
+		case *Builtin:
+			return f.fn(args)
 		case *Lambda:
 			if env, err = f.bind(args); err != nil {
 				return nil, err
@@ -257,8 +265,8 @@ func unpack(args []any) ([]any, error) {
 // call applies f to args outside Eval's tail loop, for built-ins such as map.
 func call(f any, args []any) (any, error) {
 	switch f := f.(type) {
-	case Proc:
-		return f(args)
+	case *Builtin:
+		return f.fn(args)
 	case *Lambda:
 		env, err := f.bind(args)
 		if err != nil {
@@ -275,8 +283,15 @@ func call(f any, args []any) (any, error) {
 	return nil, fmt.Errorf("not a procedure: %s", show(f))
 }
 
+func (f *Builtin) MarshalSexp() string {
+	return "#<procedure " + f.name + ">"
+}
+
 func (f *Lambda) MarshalSexp() string {
-	return "#<procedure>"
+	if f.name == "" {
+		return "#<procedure>"
+	}
+	return "#<procedure " + f.name + ">"
 }
 
 func newEnv(outer *Env) *Env {
@@ -305,7 +320,15 @@ func (e *Env) set(s sexp.Symbol, v any) error {
 func (f *Lambda) bind(args []any) (*Env, error) {
 	n := len(f.params)
 	if len(args) < n || (f.rest == "" && len(args) > n) {
-		return nil, fmt.Errorf("wrong number of arguments: want %d, got %d", n, len(args))
+		name := f.name
+		if name == "" {
+			name = "lambda"
+		}
+		least := ""
+		if f.rest != "" {
+			least = "at least "
+		}
+		return nil, fmt.Errorf("%s: want %s%d argument(s), got %d", name, least, n, len(args))
 	}
 	env := newEnv(f.env)
 	for i, p := range f.params {
@@ -335,8 +358,12 @@ func define(l []any, env *Env) (any, error) {
 		if err != nil {
 			return nil, err
 		}
+		// (define f (lambda ...)) names the lambda, as the short form does.
+		if f, ok := v.(*Lambda); ok && f.name == "" {
+			f.name = string(name)
+		}
 		env.Define(name, v)
-		return nil, nil
+		return name, nil
 	}
 
 	var head, formals any
@@ -359,8 +386,9 @@ func define(l []any, env *Env) (any, error) {
 	if err != nil {
 		return nil, err
 	}
+	f.name = string(name)
 	env.Define(name, f)
-	return nil, nil
+	return name, nil
 }
 
 // lambda builds a procedure from formals: (a b), (a b . rest), rest or ().
@@ -442,7 +470,7 @@ func let(l []any, env *Env) (*Env, []any, error) {
 		return inner, body, nil
 	}
 	outer := newEnv(env)
-	f := &Lambda{params: names, body: body, env: outer}
+	f := &Lambda{name: string(loop), params: names, body: body, env: outer}
 	outer.vars[loop] = f
 	inner, err := f.bind(vals)
 	if err != nil {

@@ -89,6 +89,16 @@ func TestEval(t *testing.T) {
 		{`(apply list '())`, "()"},
 		{`(apply (lambda (a . r) r) 1 '(2 3))`, "(2 3)"},
 		{`(apply car '((1 2)))`, "1"},
+		{`(define x 1)`, "x"},
+		{`(define (f a) a)`, "f"},
+		{`(define (f . r) r)`, "f"},
+		{`(define (f) (define y 1))`, "f"},
+		{`(define (f) (define y 1)) (f)`, "y"},
+		{`(define (f) 1) f`, "#<procedure f>"},
+		{`(define g (lambda () 1)) g`, "#<procedure g>"},
+		{`(define (f) 1) (define h f) h`, "#<procedure f>"},
+		{`(let loop ((i 0)) loop)`, "#<procedure loop>"},
+		{`(define (f) 1) (eq? f f)`, "#t"},
 	}
 	for _, tt := range tests {
 		got, err := run(tt.in)
@@ -137,6 +147,23 @@ func TestEvalErrors(t *testing.T) {
 	} {
 		if _, err := run(in); err == nil {
 			t.Errorf("%s: expected error", in)
+		}
+	}
+}
+
+func TestArityMessage(t *testing.T) {
+	tests := []struct {
+		in, want string
+	}{
+		{`(define (f a b) a) (f 1)`, "f: want 2 argument(s), got 1"},
+		{`(define (f a . r) a) (f)`, "f: want at least 1 argument(s), got 0"},
+		{`((lambda (x) x))`, "lambda: want 1 argument(s), got 0"},
+		{`(car)`, "car: want 1 argument(s), got 0"},
+	}
+	for _, tt := range tests {
+		_, err := run(tt.in)
+		if err == nil || err.Error() != tt.want {
+			t.Errorf("%s: got error %v, want %q", tt.in, err, tt.want)
 		}
 	}
 }
