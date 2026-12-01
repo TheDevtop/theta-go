@@ -178,7 +178,7 @@ func (p *parser) str() (any, error) {
 		switch e {
 		case 'n':
 			b.WriteByte('\n')
-		case '"', '\\':
+		case '"', '\'', '\\':
 			b.WriteByte(e)
 		default:
 			return nil, fmt.Errorf("bad escape \\%c in string", e)

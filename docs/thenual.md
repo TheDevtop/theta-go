@@ -62,12 +62,13 @@ A lone `+` or `-` is a symbol, which is why `(- 5)` works. So is `-x`.
 
 ### Strings
 
-Strings are written between double quotes. Three escapes exist:
+Strings are written between double quotes. Four escapes exist:
 
 | Escape | Meaning      |
 |--------|--------------|
 | `\n`   | newline      |
 | `\"`   | double quote |
+| `\'`   | single quote |
 | `\\`   | backslash    |
 
 Any other escape (`\t`, `\x41`) is an error. A literal newline inside
@@ -147,7 +148,7 @@ A string and a symbol with the same spelling are different values:
 ### Printed form
 
 Values print as they are read: numbers in decimal, strings quoted with
-the same three escapes, symbols bare, lists in parentheses. Every
+the escapes `\n`, `\"` and `\\`, symbols bare, lists in parentheses. Every
 procedure prints as `#<procedure>` and every box as `#<box>`; neither
 can be read back.
 
