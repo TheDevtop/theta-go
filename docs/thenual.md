@@ -1,10 +1,10 @@
-# (Θ) Bishop Programming Manual
+# (Θ) Programming Manual
 
-Bishop is a small Lisp in the Scheme tradition. This manual describes
+Theta is a small Lisp in the Scheme tradition. This manual describes
 the language: its syntax, its values, how programs are evaluated, and
 the procedures every program can use.
 
-Bishop is deliberately small. It has lexical scope, first-class
+Theta is deliberately small. It has lexical scope, first-class
 procedures, proper tail calls, immutable lists, and a single numeric
 type: the 64-bit integer. The only mutable value is the box. There are
 no booleans, no pairs, no floating point, no assignment, no macros, no
@@ -221,7 +221,7 @@ The other calls made by `map`, `filter`, `fold` and `|>` are not tail
 calls:
 each result is still needed afterwards. Recursion that is not in tail
 position uses stack space for every level, and recursing too deeply
-aborts the program outright instead of raising an error that Bishop
+aborts the program outright instead of raising an error that Theta
 code could report.
 
 ---
@@ -552,7 +552,7 @@ are errors. `number->string` always writes decimal.
 ### 6.7 Boxes
 
 A box is a mutable cell holding one value. It is the only value in
-Bishop that can change.
+Theta that can change.
 
 | Procedure          | Result                                    |
 |--------------------|-------------------------------------------|
@@ -594,7 +594,7 @@ procedures lets them share state:
 ## 7. Errors
 
 Every error stops evaluation of the whole program; there is no way to
-catch one from Bishop code. An error is reported as a single line of
+catch one from Theta code. An error is reported as a single line of
 text, for example:
 
 ```
@@ -624,7 +624,7 @@ A program raises its own errors with `error` (section 6.9):
 
 ## 8. Missing pieces
 
-Bishop leaves out a good deal of Scheme on purpose:
+Theta leaves out a good deal of Scheme on purpose:
 
 - **No booleans.** `0` is false; `#t` and `#f` are ordinary symbols.
 - **No pairs.** Lists are flat sequences; `cons` needs a list as its
@@ -793,13 +793,13 @@ A metacircular evaluator is an interpreter for a Lisp written in that
 same Lisp. The idea goes back to McCarthy's original description of
 Lisp, and Abelson and Sussman made it the centrepiece of *Structure and
 Interpretation of Computer Programs*. This appendix builds one for a
-large subset of Bishop, written in Bishop.
+large subset of Theta, written in Theta.
 
 ### Design
 
 The interpreted language has numbers, strings, symbols and lists, the
 special forms `quote`, `if`, `fn`, `def`, `begin`, `cond`, `let` and
-`eval`, and procedure calls. Programs are ordinary Bishop lists, so no
+`eval`, and procedure calls. Programs are ordinary Theta lists, so no
 reader is needed: quoting a program is enough.
 
 - **Environments are lists of frames.** The innermost frame comes
@@ -807,13 +807,13 @@ reader is needed: quoting a program is enough.
   `def` adds a binding to the innermost frame with `set-box!`, so every
   procedure that shares the frame sees it, including procedures defined
   earlier. That is all recursion and mutual recursion need.
-- **Procedures are Bishop procedures.** `fn` makes a variadic Bishop
+- **Procedures are Theta procedures.** `fn` makes a variadic Theta
   procedure that collects its arguments, binds them in a new frame and
   evaluates the body there. Calling one is just `apply`, and it can be
-  passed to Bishop's `map`, `filter` and `fold` like any other
+  passed to Theta's `map`, `filter` and `fold` like any other
   procedure.
-- **Primitives are borrowed from Bishop.** The outermost frame binds a
-  list of names to their Bishop values, found with `eval`.
+- **Primitives are borrowed from Theta.** The outermost frame binds a
+  list of names to their Theta values, found with `eval`.
 
 ### The program
 
@@ -848,7 +848,7 @@ evaluator run itself later on.
             (else (apply (m-eval (car x) env)
                          (map (fn (a) (m-eval a env)) (cdr x)))))))
 
-  ; A procedure made by fn is a Bishop procedure.
+  ; A procedure made by fn is a Theta procedure.
   (def m-fn
     (fn (params body env)
       (fn args (m-eval body (cons (box (bind params args)) env)))))
@@ -899,7 +899,7 @@ evaluator run itself later on.
             (else (cons (list (car params) (car args))
                         (bind (cdr params) (cdr args)))))))
 
-  ; The primitives are borrowed from Bishop.
+  ; The primitives are borrowed from Theta.
   (def global
     (list (box (cons (list 'nil 0)
                      (map (fn (s) (list s (eval s)))
@@ -924,7 +924,7 @@ result.
 
 `m-fn` is where interpreted procedures come from. `bind` pairs the
 parameters with the arguments and understands both parameter forms of
-Bishop: a list of symbols, and a lone symbol that takes every
+Theta: a list of symbols, and a lone symbol that takes every
 argument.
 
 `lookup` and `scan` search the frames from the inside out. `m-define`
@@ -985,7 +985,7 @@ the evaluator and then uses it:
            (fact 5))))))                        ; => 120
 ```
 
-Here Bishop runs the evaluator, which runs a second copy of the
+Here Theta runs the evaluator, which runs a second copy of the
 evaluator, which computes `(fact 5)`. Going one level further only
 needs the inner copy to know its own source:
 
@@ -998,9 +998,9 @@ needs the inner copy to know its own source:
 Each level is much slower than the one beneath it: the last example
 takes about a third of a second to add two numbers.
 
-### Differences from Bishop
+### Differences from Theta
 
-The interpreted language is close to Bishop, but not identical:
+The interpreted language is close to Theta, but not identical:
 
 - Only the short names `fn` and `def` exist, not `lambda` and `define`,
   and there is no `and` or `or`.
@@ -1010,12 +1010,12 @@ The interpreted language is close to Bishop, but not identical:
 
 ---
 
-## Appendix C: running Bishop from Go
+## Appendix C: running Theta from Go
 
-The language is implemented by two Go packages: `internal/bishop` holds
-the reader, evaluator and printer, and `internal/libscheme` holds the
-built-in procedures. A host program reads, evaluates and prints like
-this:
+The language is implemented by the Bishop engine, in two Go packages:
+`internal/bishop` holds the reader, evaluator and printer, and
+`internal/libscheme` holds the built-in procedures. A host program
+reads, evaluates and prints like this:
 
 ```go
 exprs, err := bishop.Unmarshal(src)
@@ -1033,7 +1033,7 @@ for _, x := range exprs {
 out, err := bishop.Marshal(v)
 ```
 
-Bishop values are plain Go values: a number is an `int`, a string a
+Theta values are plain Go values: a number is an `int`, a string a
 `string`, a symbol a `bishop.Symbol`, a list an `[]any` (`()` is
 `[]any{}`), a box a `*bishop.Box`, and a procedure a `bishop.Builtin`
 or `*bishop.Lambda`.

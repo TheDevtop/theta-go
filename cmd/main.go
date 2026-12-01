@@ -7,7 +7,7 @@ package main
 	REPL form: Read and eval lines from the terminal
 
 	Args and stream form print the value of the last expression.
-	Theta always uses the Bishop engine; it does not link knight.
+	Theta uses the Bishop engine.
 */
 
 import (
