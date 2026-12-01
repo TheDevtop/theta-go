@@ -82,7 +82,7 @@ func (p *parser) skip() {
 			for !p.eof() && p.src[p.pos] != '\n' {
 				p.pos++
 			}
-		case isspace(c):
+		case IsSpace(c):
 			p.pos++
 		default:
 			return
@@ -165,11 +165,11 @@ func (p *parser) str() (any, error) {
 
 func (p *parser) atom() (any, error) {
 	start := p.pos
-	for !p.eof() && !isdelim(p.src[p.pos]) {
+	for !p.eof() && !IsDelim(p.src[p.pos]) {
 		p.pos++
 	}
 	tok := p.src[start:p.pos]
-	if !isnum(tok) {
+	if !IsNum(tok) {
 		return Symbol(tok), nil
 	}
 	n, err := number(tok)
@@ -238,22 +238,22 @@ func marshal(b *strings.Builder, v any) error {
 	return nil
 }
 
-func isspace(c byte) bool {
+func IsSpace(c byte) bool {
 	return c == ' ' || c == '\t' || c == '\n' || c == '\r' || c == '\f' || c == '\v'
 }
 
-func isdelim(c byte) bool {
-	return isspace(c) || c == '(' || c == ')' || c == '"' || c == '\'' || c == ';'
+func IsDelim(c byte) bool {
+	return IsSpace(c) || c == '(' || c == ')' || c == '"' || c == '\'' || c == ';'
 }
 
 func isdigit(c byte) bool {
 	return c >= '0' && c <= '9'
 }
 
-// isnum reports whether tok should be read as a number rather than a
+// IsNum reports whether tok should be read as a number rather than a
 // symbol: it starts with a digit, optionally after a sign. A lone + or -
 // stays a symbol.
-func isnum(tok string) bool {
+func IsNum(tok string) bool {
 	if tok[0] == '+' || tok[0] == '-' {
 		tok = tok[1:]
 	}

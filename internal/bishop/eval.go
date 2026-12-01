@@ -143,6 +143,11 @@ func Truthy(v any) bool {
 	return !ok || n != 0
 }
 
+// IsSpecial reports whether s names a special form.
+func IsSpecial(s Symbol) bool {
+	return special(s) != nil
+}
+
 func special(s Symbol) form {
 	switch s {
 	case "quote":
