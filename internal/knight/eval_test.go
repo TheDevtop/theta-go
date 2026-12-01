@@ -1,13 +1,9 @@
 package knight
 
-import (
-	"testing"
-
-	"github.com/TheDevtop/theta-go/pkg/sexp"
-)
+import "testing"
 
 func run(src string) (string, error) {
-	exprs, err := sexp.Unmarshal(src)
+	exprs, err := Unmarshal(src)
 	if err != nil {
 		return "", err
 	}
@@ -18,7 +14,7 @@ func run(src string) (string, error) {
 			return "", err
 		}
 	}
-	return sexp.Marshal(v)
+	return Marshal(v)
 }
 
 func TestEval(t *testing.T) {

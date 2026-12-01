@@ -1,4 +1,4 @@
-package sexp
+package knight
 
 import (
 	"math"

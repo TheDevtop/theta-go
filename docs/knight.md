@@ -1,8 +1,8 @@
-# The Theta Manual
+# (Θ) Knight Programming Manual
 
 Theta is a small Lisp in the Scheme tradition. Its evaluator is called
-Knight (`internal/knight`); its reader and printer live in `pkg/sexp`.
-This manual describes the language as those packages implement it.
+Knight (`internal/knight`), which also holds its reader and printer.
+This manual describes the language as that package implements it.
 
 Theta is deliberately small: lexical scope, first-class procedures,
 proper tail calls, immutable lists, and one numeric type. There are no

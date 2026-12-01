@@ -4,8 +4,6 @@ import (
 	"errors"
 	"fmt"
 	"slices"
-
-	"github.com/TheDevtop/theta-go/pkg/sexp"
 )
 
 type (
@@ -20,14 +18,14 @@ type (
 
 	Lambda struct {
 		name   string // set by define and named let; "" if anonymous
-		params []sexp.Symbol
-		rest   sexp.Symbol // binds remaining args as a list; "" if none
+		params []Symbol
+		rest   Symbol // binds remaining args as a list; "" if none
 		body   []any
 		env    *Env
 	}
 
 	Env struct {
-		vars  map[sexp.Symbol]any
+		vars  map[Symbol]any
 		outer *Env
 	}
 )
@@ -42,7 +40,7 @@ func NewEnv() *Env {
 }
 
 // Define binds s to v in e itself, shadowing any outer binding.
-func (e *Env) Define(s sexp.Symbol, v any) {
+func (e *Env) Define(s Symbol, v any) {
 	e.vars[s] = v
 }
 
@@ -53,9 +51,9 @@ func Eval(x any, env *Env) (any, error) {
 	for {
 		var l []any
 		switch v := x.(type) {
-		case sexp.Symbol:
+		case Symbol:
 			return env.lookup(v)
-		case sexp.Pair:
+		case Pair:
 			return nil, errors.New("cannot evaluate dotted pair")
 		case []any:
 			l = v
@@ -71,13 +69,13 @@ func Eval(x any, env *Env) (any, error) {
 			spread bool // apply: the last argument holds the rest
 		)
 		switch l[0] {
-		case sexp.Symbol("quote"):
+		case Symbol("quote"):
 			if len(l) != 2 {
 				return nil, errors.New("quote: want (quote x)")
 			}
 			return l[1], nil
 
-		case sexp.Symbol("if"):
+		case Symbol("if"):
 			if len(l) != 3 && len(l) != 4 {
 				return nil, errors.New("if: want (if test then [else])")
 			}
@@ -95,14 +93,14 @@ func Eval(x any, env *Env) (any, error) {
 			x = l[3]
 			continue
 
-		case sexp.Symbol("define"):
+		case Symbol("define"):
 			return define(l, env)
 
-		case sexp.Symbol("set!"):
+		case Symbol("set!"):
 			if len(l) != 3 {
 				return nil, errors.New("set!: want (set! name expr)")
 			}
-			name, ok := l[1].(sexp.Symbol)
+			name, ok := l[1].(Symbol)
 			if !ok {
 				return nil, errors.New("set!: name must be a symbol")
 			}
@@ -112,13 +110,13 @@ func Eval(x any, env *Env) (any, error) {
 			}
 			return nil, env.set(name, v)
 
-		case sexp.Symbol("lambda"):
+		case Symbol("lambda"):
 			if len(l) < 3 {
 				return nil, errors.New("lambda: want (lambda formals body...)")
 			}
 			return lambda(l[1], l[2:], env)
 
-		case sexp.Symbol("begin"):
+		case Symbol("begin"):
 			if len(l) == 1 {
 				return nil, nil
 			}
@@ -127,7 +125,7 @@ func Eval(x any, env *Env) (any, error) {
 			}
 			continue
 
-		case sexp.Symbol("let"):
+		case Symbol("let"):
 			var body []any
 			if env, body, err = let(l, env); err != nil {
 				return nil, err
@@ -137,7 +135,7 @@ func Eval(x any, env *Env) (any, error) {
 			}
 			continue
 
-		case sexp.Symbol("cond"):
+		case Symbol("cond"):
 			var ok bool
 			if x, ok, err = cond(l[1:], env); err != nil {
 				return nil, err
@@ -147,7 +145,7 @@ func Eval(x any, env *Env) (any, error) {
 			}
 			continue
 
-		case sexp.Symbol("and"):
+		case Symbol("and"):
 			if len(l) == 1 {
 				return true, nil
 			}
@@ -163,7 +161,7 @@ func Eval(x any, env *Env) (any, error) {
 			x = l[len(l)-1]
 			continue
 
-		case sexp.Symbol("or"):
+		case Symbol("or"):
 			if len(l) == 1 {
 				return false, nil
 			}
@@ -179,7 +177,7 @@ func Eval(x any, env *Env) (any, error) {
 			x = l[len(l)-1]
 			continue
 
-		case sexp.Symbol("when"), sexp.Symbol("unless"):
+		case Symbol("when"), Symbol("unless"):
 			if len(l) < 3 {
 				return nil, fmt.Errorf("%s: want (%s test body...)", l[0], l[0])
 			}
@@ -187,7 +185,7 @@ func Eval(x any, env *Env) (any, error) {
 			if err != nil {
 				return nil, err
 			}
-			want := l[0] == sexp.Symbol("when")
+			want := l[0] == Symbol("when")
 			if truthy(c) != want {
 				return nil, nil
 			}
@@ -196,7 +194,7 @@ func Eval(x any, env *Env) (any, error) {
 			}
 			continue
 
-		case sexp.Symbol("eval"):
+		case Symbol("eval"):
 			if len(l) != 2 {
 				return nil, errors.New("eval: want (eval expr)")
 			}
@@ -205,7 +203,7 @@ func Eval(x any, env *Env) (any, error) {
 			}
 			continue
 
-		case sexp.Symbol("apply"):
+		case Symbol("apply"):
 			if len(l) < 3 {
 				return nil, errors.New("apply: want (apply f arg... list)")
 			}
@@ -295,10 +293,10 @@ func (f *Lambda) MarshalSexp() string {
 }
 
 func newEnv(outer *Env) *Env {
-	return &Env{vars: map[sexp.Symbol]any{}, outer: outer}
+	return &Env{vars: map[Symbol]any{}, outer: outer}
 }
 
-func (e *Env) lookup(s sexp.Symbol) (any, error) {
+func (e *Env) lookup(s Symbol) (any, error) {
 	for ; e != nil; e = e.outer {
 		if v, ok := e.vars[s]; ok {
 			return v, nil
@@ -307,7 +305,7 @@ func (e *Env) lookup(s sexp.Symbol) (any, error) {
 	return nil, fmt.Errorf("unbound symbol: %s", s)
 }
 
-func (e *Env) set(s sexp.Symbol, v any) error {
+func (e *Env) set(s Symbol, v any) error {
 	for ; e != nil; e = e.outer {
 		if _, ok := e.vars[s]; ok {
 			e.vars[s] = v
@@ -350,7 +348,7 @@ func define(l []any, env *Env) (any, error) {
 	if len(l) < 3 {
 		return nil, errors.New("define: want (define name expr) or (define (name . formals) body...)")
 	}
-	if name, ok := l[1].(sexp.Symbol); ok {
+	if name, ok := l[1].(Symbol); ok {
 		if len(l) != 3 {
 			return nil, errors.New("define: want (define name expr)")
 		}
@@ -373,12 +371,12 @@ func define(l []any, env *Env) (any, error) {
 			return nil, errors.New("define: bad name")
 		}
 		head, formals = h[0], h[1:]
-	case sexp.Pair:
+	case Pair:
 		head, formals = h[0], h[1]
 	default:
 		return nil, errors.New("define: bad name")
 	}
-	name, ok := head.(sexp.Symbol)
+	name, ok := head.(Symbol)
 	if !ok {
 		return nil, errors.New("define: procedure name must be a symbol")
 	}
@@ -398,20 +396,20 @@ func lambda(formals any, body []any, env *Env) (*Lambda, error) {
 		switch v := formals.(type) {
 		case nil:
 			return f, nil
-		case sexp.Symbol:
+		case Symbol:
 			f.rest = v
 			return f, nil
 		case []any:
 			for _, p := range v {
-				s, ok := p.(sexp.Symbol)
+				s, ok := p.(Symbol)
 				if !ok {
 					return nil, errors.New("lambda: parameters must be symbols")
 				}
 				f.params = append(f.params, s)
 			}
 			return f, nil
-		case sexp.Pair:
-			s, ok := v[0].(sexp.Symbol)
+		case Pair:
+			s, ok := v[0].(Symbol)
 			if !ok {
 				return nil, errors.New("lambda: parameters must be symbols")
 			}
@@ -427,9 +425,9 @@ func lambda(formals any, body []any, env *Env) (*Lambda, error) {
 // (let loop ((name expr) ...) body...), where loop is bound to a procedure
 // over the names. It returns the environment and body to evaluate.
 func let(l []any, env *Env) (*Env, []any, error) {
-	var loop sexp.Symbol
+	var loop Symbol
 	if len(l) > 1 {
-		if s, ok := l[1].(sexp.Symbol); ok {
+		if s, ok := l[1].(Symbol); ok {
 			loop, l = s, l[1:]
 		}
 	}
@@ -444,14 +442,14 @@ func let(l []any, env *Env) (*Env, []any, error) {
 	default:
 		return nil, nil, errors.New("let: bad bindings")
 	}
-	names := make([]sexp.Symbol, len(binds))
+	names := make([]Symbol, len(binds))
 	vals := make([]any, len(binds))
 	for i, b := range binds {
 		kv, ok := b.([]any)
 		if !ok || len(kv) != 2 {
 			return nil, nil, errors.New("let: binding must be (name expr)")
 		}
-		if names[i], ok = kv[0].(sexp.Symbol); !ok {
+		if names[i], ok = kv[0].(Symbol); !ok {
 			return nil, nil, errors.New("let: binding name must be a symbol")
 		}
 		v, err := Eval(kv[1], env)
@@ -489,7 +487,7 @@ func cond(clauses []any, env *Env) (x any, ok bool, err error) {
 			return nil, false, errors.New("cond: clause must be (test body...)")
 		}
 		var v any = true
-		if cl[0] != sexp.Symbol("else") {
+		if cl[0] != Symbol("else") {
 			if v, err = Eval(cl[0], env); err != nil {
 				return nil, false, err
 			}
@@ -526,7 +524,7 @@ func truthy(v any) bool {
 
 // show renders v for error messages.
 func show(v any) string {
-	s, err := sexp.Marshal(v)
+	s, err := Marshal(v)
 	if err != nil {
 		return fmt.Sprintf("%T", v)
 	}

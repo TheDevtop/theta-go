@@ -1,4 +1,6 @@
-// Package sexp converts between s-expression text and native Go values.
+package knight
+
+// The reader and printer convert between s-expression text and native Go values.
 //
 // Native types:
 //
@@ -17,7 +19,6 @@
 // reads as (a b c) and (a b . c) as Pair{a, Pair{b, c}}.
 //
 // The reader also accepts ; line comments and 'x as shorthand for (quote x).
-package sexp
 
 import (
 	"errors"

@@ -7,11 +7,9 @@ import (
 	"slices"
 	"strings"
 	"unicode/utf8"
-
-	"github.com/TheDevtop/theta-go/pkg/sexp"
 )
 
-var builtins = map[sexp.Symbol]Proc{
+var builtins = map[Symbol]Proc{
 	"+":         add,
 	"-":         sub,
 	"*":         mul,
@@ -65,7 +63,7 @@ var builtins = map[sexp.Symbol]Proc{
 	"pair?":      is("pair?", ispair),
 	"list?":      is("list?", islist),
 	"number?":    is("number?", func(v any) bool { _, ok := v.(float64); return ok }),
-	"symbol?":    is("symbol?", func(v any) bool { _, ok := v.(sexp.Symbol); return ok }),
+	"symbol?":    is("symbol?", func(v any) bool { _, ok := v.(Symbol); return ok }),
 	"string?":    is("string?", func(v any) bool { _, ok := v.(string); return ok }),
 	"boolean?":   is("boolean?", func(v any) bool { _, ok := v.(bool); return ok }),
 	"procedure?": is("procedure?", isproc),
@@ -208,7 +206,7 @@ func car(args []any) (any, error) {
 	switch v := args[0].(type) {
 	case []any:
 		return v[0], nil
-	case sexp.Pair:
+	case Pair:
 		return v[0], nil
 	}
 	return nil, fmt.Errorf("car: not a pair: %s", show(args[0]))
@@ -224,7 +222,7 @@ func cdr(args []any) (any, error) {
 			return nil, nil
 		}
 		return v[1:], nil
-	case sexp.Pair:
+	case Pair:
 		return v[1], nil
 	}
 	return nil, fmt.Errorf("cdr: not a pair: %s", show(args[0]))
@@ -236,11 +234,11 @@ func cons(args []any) (any, error) {
 	if err := arity("cons", args, 2); err != nil {
 		return nil, err
 	}
-	return sexp.Chain(args[:1], args[1]), nil
+	return Chain(args[:1], args[1]), nil
 }
 
 func list(args []any) (any, error) {
-	return sexp.Chain(args, nil), nil
+	return Chain(args, nil), nil
 }
 
 func length(args []any) (any, error) {
@@ -272,7 +270,7 @@ func appendp(args []any) (any, error) {
 			return nil, fmt.Errorf("append: not a list: %s", show(a))
 		}
 	}
-	return sexp.Chain(items, args[len(args)-1]), nil
+	return Chain(items, args[len(args)-1]), nil
 }
 
 func reverse(args []any) (any, error) {
@@ -305,7 +303,7 @@ func mapp(args []any) (any, error) {
 			return nil, err
 		}
 	}
-	return sexp.Chain(out, nil), nil
+	return Chain(out, nil), nil
 }
 
 func foreach(args []any) (any, error) {
@@ -382,7 +380,7 @@ func filter(args []any) (any, error) {
 			out = append(out, v)
 		}
 	}
-	return sexp.Chain(out, nil), nil
+	return Chain(out, nil), nil
 }
 
 func listref(args []any) (any, error) {
@@ -448,7 +446,7 @@ func find(name string, match func(a, b any) bool) Proc {
 			switch p := e.(type) {
 			case []any:
 				k = p[0]
-			case sexp.Pair:
+			case Pair:
 				k = p[0]
 			default:
 				return nil, fmt.Errorf("%s: entry is not a pair: %s", name, show(e))
@@ -552,7 +550,7 @@ func numtostr(args []any) (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	return sexp.Marshal(n[0])
+	return Marshal(n[0])
 }
 
 // strtonum reads s with the s-expression reader so it accepts exactly the
@@ -568,7 +566,7 @@ func strtonum(args []any) (any, error) {
 	if s[0] == "" || strings.ContainsAny(s[0], " \t\n\r\f\v()\"';") {
 		return false, nil
 	}
-	v, err := sexp.Unmarshal(s[0])
+	v, err := Unmarshal(s[0])
 	if err != nil || len(v) != 1 {
 		return false, nil
 	}
@@ -583,7 +581,7 @@ func symtostr(args []any) (any, error) {
 	if err := arity("symbol->string", args, 1); err != nil {
 		return nil, err
 	}
-	s, ok := args[0].(sexp.Symbol)
+	s, ok := args[0].(Symbol)
 	if !ok {
 		return nil, fmt.Errorf("symbol->string: not a symbol: %s", show(args[0]))
 	}
@@ -598,7 +596,7 @@ func strtosym(args []any) (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	return sexp.Symbol(s[0]), nil
+	return Symbol(s[0]), nil
 }
 
 func is(name string, ok func(any) bool) Proc {
@@ -622,7 +620,7 @@ func is2(name string, ok func(a, b any) bool) Proc {
 // ispair is true for non-empty lists too, since in Scheme they are pairs.
 func ispair(v any) bool {
 	switch v.(type) {
-	case []any, sexp.Pair:
+	case []any, Pair:
 		return true
 	}
 	return false
@@ -651,10 +649,10 @@ func eq(a, b any) bool {
 	case []any:
 		y, ok := b.([]any)
 		return ok && len(x) == len(y) && len(x) > 0 && &x[0] == &y[0]
-	case sexp.Pair:
-		y, ok := b.(sexp.Pair)
+	case Pair:
+		y, ok := b.(Pair)
 		return ok && eq(x[0], y[0]) && eq(x[1], y[1])
-	case nil, float64, bool, string, sexp.Symbol, *Builtin, *Lambda:
+	case nil, float64, bool, string, Symbol, *Builtin, *Lambda:
 		return a == b
 	}
 	return false
@@ -673,8 +671,8 @@ func equal(a, b any) bool {
 			}
 		}
 		return true
-	case sexp.Pair:
-		y, ok := b.(sexp.Pair)
+	case Pair:
+		y, ok := b.(Pair)
 		return ok && equal(x[0], y[0]) && equal(x[1], y[1])
 	}
 	return eq(a, b)
