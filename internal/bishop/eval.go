@@ -14,6 +14,13 @@ type (
 		env    *Env
 	}
 
+	// Tail is returned by a builtin to have its caller call F with Args
+	// in its place, so the call runs in tail position.
+	Tail struct {
+		F    any
+		Args []any
+	}
+
 	// form runs a special form on its unevaluated arguments. A non-nil
 	// returned Env means the result is an expression still to be
 	// evaluated in that Env, which lets Eval loop on tail positions
@@ -36,55 +43,75 @@ func Eval(x any, env *Env) (any, error) {
 		if len(l) == 0 {
 			return l, nil
 		}
-
-		if s, ok := l[0].(Symbol); ok {
-			if f := special(s); f != nil {
-				v, next, err := f(l[1:], env)
-				if err != nil {
-					return nil, err
-				}
-				if next == nil {
-					return v, nil
-				}
-				x, env = v, next
-				continue
-			}
-		}
-
-		f, err := Eval(l[0], env)
+		v, next, err := step(l, env)
 		if err != nil {
 			return nil, err
 		}
-		args := make([]any, len(l)-1)
-		for i, a := range l[1:] {
-			if args[i], err = Eval(a, env); err != nil {
-				return nil, err
+		if next == nil {
+			return v, nil
+		}
+		x, env = v, next
+	}
+}
+
+// step evaluates the non-empty list l up to its tail position, with the
+// same results as a form.
+func step(l []any, env *Env) (any, *Env, error) {
+	if s, ok := l[0].(Symbol); ok {
+		if f := special(s); f != nil {
+			return f(l[1:], env)
+		}
+	}
+	f, err := Eval(l[0], env)
+	if err != nil {
+		return nil, nil, err
+	}
+	args := make([]any, len(l)-1)
+	for i, a := range l[1:] {
+		if args[i], err = Eval(a, env); err != nil {
+			return nil, nil, err
+		}
+	}
+	return call(f, args)
+}
+
+// call applies f to args, following any Tail a builtin returns, until it
+// has a value or reaches a lambda body, with the same results as a form.
+func call(f any, args []any) (any, *Env, error) {
+	for {
+		switch fn := f.(type) {
+		case *Lambda:
+			env, err := fn.bind(args)
+			if err != nil {
+				return nil, nil, err
 			}
+			return fn.body, env, nil
+		case Builtin:
+			v, err := fn(args)
+			if err != nil {
+				return nil, nil, err
+			}
+			t, ok := v.(Tail)
+			if !ok {
+				return v, nil, nil
+			}
+			f, args = t.F, t.Args
+		default:
+			return nil, nil, fmt.Errorf("%s is not a procedure", show(f))
 		}
-		fn, ok := f.(*Lambda)
-		if !ok {
-			return Apply(f, args)
-		}
-		if env, err = fn.bind(args); err != nil {
-			return nil, err
-		}
-		x = fn.body
 	}
 }
 
 // Apply calls procedure f with already evaluated args.
 func Apply(f any, args []any) (any, error) {
-	switch f := f.(type) {
-	case Builtin:
-		return f(args)
-	case *Lambda:
-		env, err := f.bind(args)
-		if err != nil {
-			return nil, err
-		}
-		return Eval(f.body, env)
+	v, env, err := call(f, args)
+	if err != nil {
+		return nil, err
 	}
-	return nil, fmt.Errorf("%s is not a procedure", show(f))
+	if env == nil {
+		return v, nil
+	}
+	return Eval(v, env)
 }
 
 // bind returns a scope for one call of l with its params bound to args.
@@ -125,6 +152,8 @@ func special(s Symbol) form {
 		return and
 	case "or":
 		return or
+	case "eval":
+		return eval
 	}
 	return nil
 }
@@ -285,6 +314,18 @@ func or(args []any, env *Env) (any, *Env, error) {
 		}
 	}
 	return args[len(args)-1], env, nil
+}
+
+// (eval expr) evaluates expr, then evaluates its value in the same scope.
+func eval(args []any, env *Env) (any, *Env, error) {
+	if len(args) != 1 {
+		return nil, nil, errors.New("eval wants 1 argument")
+	}
+	v, err := Eval(args[0], env)
+	if err != nil {
+		return nil, nil, err
+	}
+	return v, env, nil
 }
 
 // show formats v for error messages.

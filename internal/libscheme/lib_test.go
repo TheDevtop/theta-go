@@ -4,6 +4,7 @@ package libscheme
 // exercised by evaluating bishop source against an env set up by Load.
 
 import (
+	"runtime/debug"
 	"strings"
 	"testing"
 
@@ -136,10 +137,16 @@ func TestLib(t *testing.T) {
 		{`(string->number (number->string 123))`, "123"},
 
 		{"(eval '(+ 1 2))", "3"},
+		{"(def f (fn (x) (eval 'x))) (f 1)", "1"},
+		{"(map (fn (x) (eval '(* x x))) '(1 2 3))", "(1 4 9)"},
 		{"(def x 5) (eval 'x)", "5"},
 		{"(apply + '(1 2 3))", "6"},
 		{"(apply (fn (a b) (- a b)) '(5 2))", "3"},
 		{"(apply list ())", "()"},
+		{"(apply apply (list + '(1 2)))", "3"},
+		{"(fold apply + '((1 2)))", "3"},
+		{"(fold 1 0 ())", "0"},
+		{"(fold - 10 '(1))", "9"},
 
 		{"(def fact (fn (n) (if (= n 0) 1 (* n (fact (- n 1)))))) (fact 10)", "3628800"},
 		{"(def map (fn (f l) (if (null? l) () (cons (f (car l)) (map f (cdr l)))))) (map (fn (x) (* x x)) '(1 2 3))", "(1 4 9)"},
@@ -199,11 +206,34 @@ func TestLibErrors(t *testing.T) {
 		{"(apply 1 ())", "1 is not a procedure"},
 		{"(apply + 1)", "1 is not a list"},
 		{"(eval 'undefined)", "unbound symbol"},
+		{"(fold 1 0 '(a))", "1 is not a procedure"},
+		{"(def f (fn (x) (eval 'x))) (f 1) x", "unbound symbol x"},
 	}
 	for _, tt := range tests {
 		_, err := run(t, tt.in)
 		if err == nil || !strings.Contains(err.Error(), tt.want) {
 			t.Errorf("%s: got error %v, want %q", tt.in, err, tt.want)
+		}
+	}
+}
+
+// TestTailCall checks that apply and the last call of fold do not grow
+// the Go stack, under a stack cap that plain recursion would blow through.
+func TestTailCall(t *testing.T) {
+	defer debug.SetMaxStack(debug.SetMaxStack(1 << 20))
+	for _, body := range []string{
+		"(apply loop (list (- n 1)))",
+		"(apply apply (list loop (list (- n 1))))",
+		"(fold (fn (acc x) (loop x)) 0 (list (- n 1)))",
+		"(fold (fn (acc x) (if (= x 2) (loop acc) acc)) (- n 1) '(1 2))",
+	} {
+		got, err := run(t, "(def loop (fn (n) (if (= n 0) 'done "+body+"))) (loop 1000000)")
+		if err != nil {
+			t.Errorf("%s: %v", body, err)
+			continue
+		}
+		if got != "done" {
+			t.Errorf("%s = %s, want done", body, got)
 		}
 	}
 }

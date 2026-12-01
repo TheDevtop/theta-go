@@ -90,6 +90,11 @@ func TestEval(t *testing.T) {
 		{"(define mk (lambda (n) (lambda (x) (+ x n)))) ((mk 3) 4)", "7"},
 		// Redefining a special form name does not shadow the form.
 		{"(define if 1) (if 0 'y 'n)", "n"},
+		{"(eval '(+ 1 2))", "3"},
+		{"(eval ''a)", "a"},
+		// eval sees the scope it is called from.
+		{"(define f (lambda (x) (eval 'x))) (f 7)", "7"},
+		{"(let ((a 1)) (eval '(begin (define b 2) (+ a b))))", "3"},
 	}
 	for _, tt := range tests {
 		got, err := run(t, tt.in)
@@ -115,6 +120,10 @@ func TestEvalErrors(t *testing.T) {
 		{"(lambda (1) x)", "not a symbol"},
 		{"(let (a) a)", "bad binding"},
 		{"(cond 1)", "bad clause"},
+		{"(eval)", "eval wants 1 argument"},
+		{"(eval 'undefined)", "unbound symbol"},
+		// define inside eval binds in the calling scope.
+		{"(let ((a 1)) (eval '(define b 2))) b", "unbound symbol b"},
 		{"(+ 1 undefined)", "unbound symbol"},
 	}
 	for _, tt := range tests {
@@ -125,7 +134,7 @@ func TestEvalErrors(t *testing.T) {
 	}
 }
 
-// TestTailCall checks that tail calls in if, cond, let, begin, and and or
+// TestTailCall checks that tail calls in if, cond, let, begin, and, or and eval
 // do not grow the Go stack: each loop recurses a million times under a
 // stack cap that plain recursion would blow through.
 func TestTailCall(t *testing.T) {
@@ -137,6 +146,7 @@ func TestTailCall(t *testing.T) {
 		"(begin 1 (if (= n 0) 'done (loop (- n 1))))",
 		"(or (if (= n 0) 'done 0) (loop (- n 1)))",
 		"(and 1 (if (= n 0) 'done (loop (- n 1))))",
+		"(eval '(if (= n 0) 'done (loop (- n 1))))",
 	} {
 		got, err := run(t, "(define loop (lambda (n) "+body+")) (loop 1000000)")
 		if err != nil {

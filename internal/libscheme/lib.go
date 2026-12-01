@@ -10,7 +10,7 @@ import (
 
 type Symbol = bishop.Symbol
 
-// Load binds every builtin in env. eval evaluates in env itself.
+// Load binds every builtin in env.
 func Load(env *bishop.Env) {
 	lib := map[Symbol]bishop.Builtin{
 		"+":   add,
@@ -65,7 +65,6 @@ func Load(env *bishop.Env) {
 
 		"error": raise,
 		"apply": apply,
-		"eval":  evaluator(env),
 	}
 	for s, f := range lib {
 		env.Set(s, f)

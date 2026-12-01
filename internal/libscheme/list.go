@@ -155,7 +155,8 @@ func filter(a []any) (any, error) {
 	return out, nil
 }
 
-// (fold f init list) is a left fold calling (f acc x).
+// (fold f init list) is a left fold calling (f acc x). The last call is
+// in tail position.
 func fold(a []any) (any, error) {
 	if err := arity("fold", a, 3); err != nil {
 		return nil, err
@@ -164,11 +165,14 @@ func fold(a []any) (any, error) {
 	if err != nil {
 		return nil, err
 	}
+	if len(l) == 0 {
+		return a[1], nil
+	}
 	acc := a[1]
-	for _, v := range l {
+	for _, v := range l[:len(l)-1] {
 		if acc, err = bishop.Apply(a[0], []any{acc, v}); err != nil {
 			return nil, err
 		}
 	}
-	return acc, nil
+	return bishop.Tail{F: a[0], Args: []any{acc, l[len(l)-1]}}, nil
 }

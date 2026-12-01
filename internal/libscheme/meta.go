@@ -18,7 +18,7 @@ func raise(a []any) (any, error) {
 	return nil, errors.New(s)
 }
 
-// (apply f list)
+// (apply f list) calls f in tail position.
 func apply(a []any) (any, error) {
 	if err := arity("apply", a, 2); err != nil {
 		return nil, err
@@ -27,15 +27,5 @@ func apply(a []any) (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	return bishop.Apply(a[0], l)
-}
-
-// evaluator returns eval bound to env: (eval x) evaluates x there.
-func evaluator(env *bishop.Env) bishop.Builtin {
-	return func(a []any) (any, error) {
-		if err := arity("eval", a, 1); err != nil {
-			return nil, err
-		}
-		return bishop.Eval(a[0], env)
-	}
+	return bishop.Tail{F: a[0], Args: l}, nil
 }
