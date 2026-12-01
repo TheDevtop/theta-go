@@ -73,6 +73,17 @@ func TestEval(t *testing.T) {
 		{"(lambda (x) x)", "#<procedure>"},
 		{"+", "#<procedure>"},
 		{"((lambda () 7))", "7"},
+		// Variadic lambdas.
+		{"((lambda r r))", "()"},
+		{"((lambda r r) 1 2 3)", "(1 2 3)"},
+		{"((lambda r 7) 1 2)", "7"},
+		// . is an ordinary symbol, also in a parameter list.
+		{"((lambda (a . r) r) 1 2 3)", "3"},
+		{"(define . 5) ((lambda (a) a) .)", "5"},
+		// A define in a body binds in that call only.
+		{"(define g (lambda (a) (begin (define b 1) (define a (+ a b)) a))) (g 1) (g 10)", "11"},
+		{"(define g (lambda (a) (begin (define b a) b))) (g 1) (g 2)", "2"},
+		{"(define g (lambda r (begin (define r 0) r))) (g 1 2)", "0"},
 		{"(begin 1 2 3)", "3"},
 		{"(begin)", "0"},
 		{"(let ((a 1) (b 2)) (+ a b))", "3"},
@@ -116,7 +127,8 @@ func TestEvalErrors(t *testing.T) {
 		{"(quote)", "quote wants 1 argument"},
 		{"(if 1)", "if wants 2 or 3"},
 		{"(define 1 2)", "not a symbol"},
-		{"(lambda x x)", "not a parameter list"},
+		{"(lambda 1 x)", "not a parameter list"},
+		{"((lambda (a . r) r) 1 2)", "wants 3 arguments, got 2"},
 		{"(lambda (1) x)", "not a symbol"},
 		{"(let (a) a)", "bad binding"},
 		{"(cond 1)", "bad clause"},

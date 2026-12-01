@@ -3,15 +3,19 @@ package bishop
 import (
 	"errors"
 	"fmt"
+	"slices"
 )
 
 type (
 	Builtin func(args []any) (any, error)
 
+	// Lambda is a procedure made by lambda. A variadic lambda has one
+	// param, bound to the list of all its arguments.
 	Lambda struct {
-		params []Symbol
-		body   any
-		env    *Env
+		params   []Symbol
+		variadic bool
+		body     any
+		env      *Env
 	}
 
 	// Tail is returned by a builtin to have its caller call F with Args
@@ -116,14 +120,21 @@ func Apply(f any, args []any) (any, error) {
 
 // bind returns a scope for one call of l with its params bound to args.
 func (l *Lambda) bind(args []any) (*Env, error) {
-	if len(args) != len(l.params) {
+	var vals []any
+	switch {
+	case l.variadic:
+		if args == nil {
+			args = []any{}
+		}
+		vals = []any{args}
+	case len(args) != len(l.params):
 		return nil, fmt.Errorf("procedure wants %d arguments, got %d", len(l.params), len(args))
+	default:
+		vals = slices.Clone(args)
 	}
-	env := NewEnv(l.env)
-	for i, p := range l.params {
-		env.Set(p, args[i])
-	}
-	return env, nil
+	// The scope shares params, which has no spare capacity, so a define
+	// in the body appends to a copy, never to params itself.
+	return &Env{syms: l.params, vals: vals, parent: l.env}, nil
 }
 
 // Truthy reports whether v counts as true: only 0 is false.
@@ -201,10 +212,14 @@ func define(args []any, env *Env) (any, *Env, error) {
 	return s, nil, nil
 }
 
-// (lambda (params...) body)
+// (lambda (params...) body), or (lambda params body) to take any
+// number of arguments as one list.
 func lambda(args []any, env *Env) (any, *Env, error) {
 	if len(args) != 2 {
 		return nil, nil, errors.New("lambda wants 2 arguments")
+	}
+	if s, ok := args[0].(Symbol); ok {
+		return &Lambda{params: []Symbol{s}, variadic: true, body: args[1], env: env}, nil, nil
 	}
 	l, ok := args[0].([]any)
 	if !ok {

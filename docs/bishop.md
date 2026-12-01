@@ -6,9 +6,9 @@ the procedures every program can use.
 
 Bishop is deliberately small. It has lexical scope, first-class
 procedures, proper tail calls, immutable lists, and a single numeric
-type: the 64-bit integer. There are no booleans, no pairs, no floating
-point, no mutation, no macros, no continuations, and, for now, no input
-or output procedures.
+type: the 64-bit integer. The only mutable value is the box. There are
+no booleans, no pairs, no floating point, no assignment, no macros, no
+continuations, and, for now, no input or output procedures.
 
 ---
 
@@ -87,8 +87,6 @@ Any other token is a symbol. Symbols are case sensitive: `Foo` and
 (a (b 1) ())    ; lists nest
 ```
 
-There is no dotted pair syntax: `.` is an ordinary symbol.
-
 ### Quote
 
 `'x` is shorthand for `(quote x)`. The reader gives `'` no other
@@ -106,6 +104,7 @@ a plain symbol.
 | symbol    | `foo`          | `symbol?`    |
 | list      | `(1 2 3)`, `()`| `list?`      |
 | procedure | `#<procedure>` | `procedure?` |
+| box       | `#<box>`       | `box?`       |
 
 The empty list `()` is an ordinary list, tested with `null?`. It is
 not `0`, not `nil`, and not false.
@@ -149,7 +148,8 @@ A string and a symbol with the same spelling are different values:
 
 Values print as they are read: numbers in decimal, strings quoted with
 the same three escapes, symbols bare, lists in parentheses. Every
-procedure prints as `#<procedure>`, which cannot be read back.
+procedure prints as `#<procedure>` and every box as `#<box>`; neither
+can be read back.
 
 ```scheme
 (list 1 'a "s\n" ())    ; => (1 a "s\n" ())
@@ -160,7 +160,7 @@ car                     ; => #<procedure>
 
 ## 4. Evaluation
 
-- A number, string or procedure evaluates to itself.
+- A number, string, procedure or box evaluates to itself.
 - A symbol evaluates to its binding, searching the current scope and
   then each enclosing scope out to the global one. An unbound symbol is
   an error.
@@ -209,14 +209,16 @@ recursion run in constant space. The tail positions are:
 - the chosen expression of a `cond` clause;
 - the last expression of `and` and `or`;
 - the value computed by `eval`;
-- the call made by `apply`, and the last call made by `fold`.
+- the call made by `apply`, the last call made by `fold` and `|>`, and
+  the call made by a procedure that `partial` returns.
 
 ```scheme
 (def count (fn (n) (if (= n 0) 'done (count (- n 1)))))
 (count 1000000)         ; => done
 ```
 
-The other calls made by `map`, `filter` and `fold` are not tail calls:
+The other calls made by `map`, `filter`, `fold` and `|>` are not tail
+calls:
 each result is still needed afterwards. Recursion that is not in tail
 position uses stack space for every level, and recursing too deeply
 aborts the program outright instead of raising an error that Bishop
@@ -283,7 +285,32 @@ captures the scope it was created in:
 ((adder 3) 4)           ; => 7
 ```
 
-There are no variadic or optional parameters.
+A procedure can take any number of arguments. Write a single symbol in
+place of the parameter list, and it receives all the arguments as a
+list:
+
+```scheme
+(lambda args body)
+```
+
+```scheme
+((fn args args) 1 2 3)          ; => (1 2 3)
+((fn args args))                ; => ()
+```
+
+To name some leading arguments, take them from the list:
+
+```scheme
+(def tagged
+  (fn args
+    (let ((tag (car args)) (items (cdr args)))
+      (cons tag items))))
+(tagged 'nums 1 2)              ; => (nums 1 2)
+```
+
+Unlike a parameter list, this checks no argument count: `(tagged)`
+fails only when `car` meets the empty list. There are no optional
+parameters.
 
 ### begin
 
@@ -431,8 +458,8 @@ or `-1` for `>>` of a negative number.
 
 `=` compares any two values. Numbers, strings and symbols are equal
 when they have the same type and value. Lists are equal when they have
-the same length and equal elements. Procedures made with `lambda` are
-equal only to themselves. Built-in procedures are never equal, not even
+the same length and equal elements. Boxes and procedures made with
+`lambda` are equal only to themselves. Built-in procedures are never equal, not even
 to themselves:
 
 ```scheme
@@ -475,17 +502,37 @@ list.
 | `(filter f l)`       | the elements for which `(f x)` is true         |
 | `(fold f init l)`    | left fold: `(f (f (f init x1) x2) x3)`; `init` if `l` is `()` |
 | `(apply f l)`        | `f` called with the elements of `l` as arguments |
+| `(partial f x...)`   | `f` with its first arguments fixed to `x...`   |
+| `(\|> x f...)`       | `x` passed through each `f`, left to right     |
 
 `map` and `filter` take one list only. `f` may be any procedure. The
-call `apply` makes, and the last call `fold` makes, are
-tail calls (section 4), so a procedure can loop through them in
-constant space.
+call `apply` makes, the last call `fold` and `|>` make, and the call
+made by a procedure from `partial` are tail calls (section 4), so a
+procedure can loop through them in constant space.
+
+`partial` returns a procedure that calls `f` with the fixed arguments
+followed by its own. `(|> x f g h)` computes `(h (g (f x)))`; with no
+procedures it yields `x`. Together they make pipelines, as in the
+last example:
 
 ```scheme
 (map (fn (x) (* x x)) '(1 2 3))               ; => (1 4 9)
 (fold (fn (acc x) (cons x acc)) () '(1 2 3))  ; => (3 2 1)
 (apply + '(1 2 3))                            ; => 6
+((partial + 1 2) 3 4)                         ; => 10
+(map (partial * 2) '(1 2 3))                  ; => (2 4 6)
+
+(|> '(1 2 3 4)
+    (partial map (fn (x) (* x x)))
+    (partial filter (fn (x) (> x 4)))
+    (partial fold + 0))                       ; => 25
 ```
+
+`partial` fixes arguments from the left only. To fix a later one,
+write the procedure out, as in `(fn (x) (- x 1))`. Too many arguments
+are only reported when the returned procedure is called. A procedure
+made by `partial` is a built-in procedure, so like every built-in it is
+not equal to anything, not even itself (section 6.3).
 
 ### 6.6 Strings and symbols
 
@@ -502,7 +549,30 @@ constant space.
 literal, so `"-0x10"` gives `-16`, while `"1.5"`, `"abc"` and `"1 2"`
 are errors. `number->string` always writes decimal.
 
-### 6.7 Type predicates
+### 6.7 Boxes
+
+A box is a mutable cell holding one value. It is the only value in
+Bishop that can change.
+
+| Procedure          | Result                                    |
+|--------------------|-------------------------------------------|
+| `(box x)`          | a new box holding `x`                     |
+| `(unbox b)`        | the value in `b`                          |
+| `(set-box! b x)`   | stores `x` in `b`, and yields `x`         |
+
+Two boxes are equal only if they are the same box. A box shared between
+procedures lets them share state:
+
+```scheme
+(def counter
+  (fn () (let ((n (box 0)))
+           (fn () (set-box! n (+ (unbox n) 1))))))
+(def c (counter))
+(c)                     ; => 1
+(c)                     ; => 2
+```
+
+### 6.8 Type predicates
 
 | Procedure          | True for                   |
 |--------------------|----------------------------|
@@ -511,8 +581,9 @@ are errors. `number->string` always writes decimal.
 | `(symbol? x)`      | symbols                    |
 | `(list? x)`        | lists, including `()`      |
 | `(procedure? x)`   | all procedures             |
+| `(box? x)`         | boxes                      |
 
-### 6.8 Raising errors
+### 6.9 Raising errors
 
 | Procedure      | Result                                              |
 |----------------|-----------------------------------------------------|
@@ -541,7 +612,7 @@ Reader errors (`unterminated list`, `unexpected ')' at offset 0`,
 `bad number "1.5"`, `bad escape \q in string`) are reported before any
 expression runs.
 
-A program raises its own errors with `error` (section 6.8):
+A program raises its own errors with `error` (section 6.9):
 
 ```scheme
 (def safe-div
@@ -557,13 +628,14 @@ Bishop leaves out a good deal of Scheme on purpose:
 
 - **No booleans.** `0` is false; `#t` and `#f` are ordinary symbols.
 - **No pairs.** Lists are flat sequences; `cons` needs a list as its
-  second argument and there is no dotted syntax.
-- **No mutation.** There is no `set!`; a binding can only be replaced
-  by a new `define` in the same scope.
+  second argument.
+- **No assignment.** There is no `set!`; a binding can only be replaced
+  by a new `define` in the same scope. Lists, strings and symbols never
+  change. State that must change lives in a box.
 - **No floating point.** Numbers are 64-bit integers that wrap.
 - **No multi-expression bodies.** `lambda` and `let` take exactly one
   body expression; use `begin`.
-- **No variadic procedures, `let*`, `letrec`, `when`, `unless`,
+- **No optional parameters, `let*`, `letrec`, `when`, `unless`,
   `case`, `do` or named `let`.**
 - **No macros, quasiquote or continuations.**
 - **No input or output.**
@@ -655,9 +727,290 @@ reversed first, so the first row is drawn first.
 The last line counts the solutions for boards of size one to eight.
 Boards of size two and three have none.
 
+### Counting faster with bitmasks
+
+The program above builds every partial board as a list, which is
+convenient for drawing but slow for counting. When only the number of
+solutions matters, the board fits in a few integers. Bit `i` stands
+for column `i`, and three numbers record which squares of the current
+row are attacked:
+
+- `cols` has a bit for every column that already holds a queen;
+- `left` and `right` have a bit for every square attacked along a
+  diagonal. A diagonal moves one column per row, so on the way to the
+  next row `left` shifts one bit left and `right` one bit right.
+
+The free squares of a row are the bits of `full` that none of the
+three has set. `(& free (- free))` isolates the lowest of them, since
+in two's complement `(- free)` flips every bit above the lowest set
+one.
+
+```scheme
+; Count the ways to fill the remaining rows of a board whose columns are
+; the bits of full. cols, left and right have a bit set for each square
+; of the current row attacked by a queen above it: straight down, or
+; along a diagonal running down and to the left or to the right.
+(def place
+  (fn (full cols left right)
+    (if (= cols full)
+        1
+        (try full cols left right
+             (& full (~ (| cols (| left right))))))))
+
+; Put a queen on each free square in turn, lowest bit first, and add up
+; the counts. The diagonals shift one column on their way down.
+(def try
+  (fn (full cols left right free)
+    (if (= free 0)
+        0
+        (let ((bit (& free (- free))))
+          (+ (place full (| cols bit) (<< (| left bit) 1) (>> (| right bit) 1))
+             (try full cols left right (- free bit)))))))
+
+(def solutions
+  (fn (n) (place (- (<< 1 n) 1) 0 0 0)))
+```
+
+The board is full when every column holds a queen, that is when
+`cols` equals `full`. Each call to `place` fills one row, so the
+recursion is only as deep as the board is wide.
+
+```scheme
+(solutions 8)           ; => 92
+(map solutions '(1 2 3 4 5 6 7 8 9 10 11 12))
+; => (1 0 0 2 10 4 40 92 352 724 2680 14200)
+```
+
+On an eight by eight board this version is about ten times faster than
+the list version, and on a ten by ten board about thirty times, because
+it never builds a list.
+
 ---
 
-## Appendix B: running Bishop from Go
+## Appendix B: a metacircular evaluator
+
+A metacircular evaluator is an interpreter for a Lisp written in that
+same Lisp. The idea goes back to McCarthy's original description of
+Lisp, and Abelson and Sussman made it the centrepiece of *Structure and
+Interpretation of Computer Programs*. This appendix builds one for a
+large subset of Bishop, written in Bishop.
+
+### Design
+
+The interpreted language has numbers, strings, symbols and lists, the
+special forms `quote`, `if`, `fn`, `def`, `begin`, `cond`, `let` and
+`eval`, and procedure calls. Programs are ordinary Bishop lists, so no
+reader is needed: quoting a program is enough.
+
+- **Environments are lists of frames.** The innermost frame comes
+  first. A frame is a box holding a list of `(name value)` bindings.
+  `def` adds a binding to the innermost frame with `set-box!`, so every
+  procedure that shares the frame sees it, including procedures defined
+  earlier. That is all recursion and mutual recursion need.
+- **Procedures are Bishop procedures.** `fn` makes a variadic Bishop
+  procedure that collects its arguments, binds them in a new frame and
+  evaluates the body there. Calling one is just `apply`, and it can be
+  passed to Bishop's `map`, `filter` and `fold` like any other
+  procedure.
+- **Primitives are borrowed from Bishop.** The outermost frame binds a
+  list of names to their Bishop values, found with `eval`.
+
+### The program
+
+The evaluator is kept as a quoted list, `evaluator`, and installed by
+evaluating it as one `begin`. Keeping the source as data lets the
+evaluator run itself later on.
+
+```scheme
+(def evaluator '(
+
+  ; Evaluate expression x in environment env.
+  (def m-eval
+    (fn (x env)
+      (cond ((symbol? x) (lookup x env))
+            ((not (list? x)) x)
+            ((null? x) x)
+            ((= (car x) 'quote) (nth x 1))
+            ((= (car x) 'if)
+             (if (m-eval (nth x 1) env)
+                 (m-eval (nth x 2) env)
+                 (if (= (len x) 4) (m-eval (nth x 3) env) 0)))
+            ((= (car x) 'fn) (m-fn (nth x 1) (nth x 2) env))
+            ((= (car x) 'def)
+             (m-define (nth x 1) (m-eval (nth x 2) env) env))
+            ((= (car x) 'begin) (m-seq (cdr x) env))
+            ((= (car x) 'cond) (m-cond (cdr x) env))
+            ((= (car x) 'let)
+             (m-eval (cons (list 'fn (map car (nth x 1)) (nth x 2))
+                           (map (fn (b) (nth b 1)) (nth x 1)))
+                     env))
+            ((= (car x) 'eval) (m-eval (m-eval (nth x 1) env) env))
+            (else (apply (m-eval (car x) env)
+                         (map (fn (a) (m-eval a env)) (cdr x)))))))
+
+  ; A procedure made by fn is a Bishop procedure.
+  (def m-fn
+    (fn (params body env)
+      (fn args (m-eval body (cons (box (bind params args)) env)))))
+
+  (def m-seq
+    (fn (body env)
+      (cond ((null? body) 0)
+            ((null? (cdr body)) (m-eval (car body) env))
+            (else (begin (m-eval (car body) env)
+                         (m-seq (cdr body) env))))))
+
+  (def m-cond
+    (fn (clauses env)
+      (cond ((null? clauses) 0)
+            ((= (car (car clauses)) 'else)
+             (m-eval (nth (car clauses) 1) env))
+            ((m-eval (car (car clauses)) env)
+             (m-eval (nth (car clauses) 1) env))
+            (else (m-cond (cdr clauses) env)))))
+
+  ; An environment is a list of frames, innermost first. A frame is a
+  ; box holding a list of (name value) bindings.
+  (def lookup
+    (fn (s env)
+      (if (null? env)
+          (error (concat "unbound symbol " (symbol->string s)))
+          (scan s (unbox (car env)) (cdr env)))))
+
+  (def scan
+    (fn (s bindings env)
+      (cond ((null? bindings) (lookup s env))
+            ((= s (car (car bindings))) (nth (car bindings) 1))
+            (else (scan s (cdr bindings) env)))))
+
+  (def m-define
+    (fn (name val env)
+      (begin
+        (set-box! (car env) (cons (list name val) (unbox (car env))))
+        name)))
+
+  ; Pair parameters with arguments. A lone symbol takes them all.
+  (def bind
+    (fn (params args)
+      (cond ((symbol? params) (list (list params args)))
+            ((null? params)
+             (if (null? args) () (error "too many arguments")))
+            ((null? args) (error "too few arguments"))
+            (else (cons (list (car params) (car args))
+                        (bind (cdr params) (cdr args)))))))
+
+  ; The primitives are borrowed from Bishop.
+  (def global
+    (list (box (cons (list 'nil 0)
+                     (map (fn (s) (list s (eval s)))
+                          '(+ - * / % = < > not car cdr cons list append
+                            null? nth len map apply symbol? list?
+                            procedure? concat symbol->string error
+                            box unbox set-box!))))))
+
+  ; Run a program, a list of expressions, in a fresh top-level frame.
+  (def run (fn (program) (m-seq program (cons (box ()) global))))
+))
+
+(eval (cons 'begin evaluator))
+```
+
+`m-eval` dispatches on the form of an expression: symbols are looked
+up, other atoms evaluate to themselves, special forms are handled case
+by case, and everything else is a call. A call evaluates the head and
+the arguments and hands them to `apply`. `let` is rewritten into a call
+of an `fn`, and `eval` evaluates its argument and then evaluates the
+result.
+
+`m-fn` is where interpreted procedures come from. `bind` pairs the
+parameters with the arguments and understands both parameter forms of
+Bishop: a list of symbols, and a lone symbol that takes every
+argument.
+
+`lookup` and `scan` search the frames from the inside out. `m-define`
+puts a new binding in front of the innermost frame, so a second `def`
+of the same name shadows the first.
+
+The evaluator only uses forms and primitives that it implements itself,
+which is what lets it run its own source.
+
+### Running programs
+
+```scheme
+(run '((def fact (fn (n) (if (= n 0) 1 (* n (fact (- n 1))))))
+       (fact 10)))                              ; => 3628800
+
+(run '((def adder (fn (n) (fn (x) (+ x n))))
+       ((adder 3) 4)))                          ; => 7
+
+(run '((map (fn (x) (* x x)) '(1 2 3))))        ; => (1 4 9)
+
+(run '((def sum (fn xs (apply + xs)))
+       (sum 1 2 3 4)))                          ; => 10
+
+(run '((let ((a 1) (b 2)) (+ a b))))            ; => 3
+
+(run '((def x 1) (def x (+ x 1)) x))            ; => 2
+
+(run '((def counter
+         (fn () (let ((n (box 0)))
+                  (fn () (set-box! n (+ (unbox n) 1))))))
+       (def c (counter))
+       (c) (c) (c)))                            ; => 3
+
+(run '(undefined))          ; error: unbound symbol undefined
+(run '(((fn (x) x))))       ; error: too few arguments
+```
+
+The call at the end of `m-eval` goes through `apply`, which calls in
+tail position, and the body of every interpreted procedure is evaluated
+by a tail call to `m-eval`. So the interpreted language has proper tail
+calls too. Two mutually recursive procedures can call each other a
+hundred thousand times in constant space:
+
+```scheme
+(run '((def even? (fn (n) (if (= n 0) 1 (odd? (- n 1)))))
+       (def odd?  (fn (n) (if (= n 0) 0 (even? (- n 1)))))
+       (even? 100001)))                         ; => 0
+```
+
+### Running itself
+
+Appending a program to `evaluator` gives a program that first defines
+the evaluator and then uses it:
+
+```scheme
+(run (append evaluator
+  '((run '((def fact (fn (n) (if (= n 0) 1 (* n (fact (- n 1))))))
+           (fact 5))))))                        ; => 120
+```
+
+Here Bishop runs the evaluator, which runs a second copy of the
+evaluator, which computes `(fact 5)`. Going one level further only
+needs the inner copy to know its own source:
+
+```scheme
+(run (append evaluator
+  (list (list 'def 'evaluator (list 'quote evaluator))
+        '(run (append evaluator '((run '((+ 1 2)))))))))   ; => 3
+```
+
+Each level is much slower than the one beneath it: the last example
+takes about a third of a second to add two numbers.
+
+### Differences from Bishop
+
+The interpreted language is close to Bishop, but not identical:
+
+- Only the short names `fn` and `def` exist, not `lambda` and `define`,
+  and there is no `and` or `or`.
+- Only the primitives listed in `global` are available.
+- Errors raised by the evaluator itself, such as a wrong number of
+  arguments, are worded differently.
+
+---
+
+## Appendix C: running Bishop from Go
 
 The language is implemented by two Go packages: `internal/bishop` holds
 the reader, evaluator and printer, and `internal/libscheme` holds the
@@ -682,7 +1035,8 @@ out, err := bishop.Marshal(v)
 
 Bishop values are plain Go values: a number is an `int`, a string a
 `string`, a symbol a `bishop.Symbol`, a list an `[]any` (`()` is
-`[]any{}`), and a procedure a `bishop.Builtin` or `*bishop.Lambda`.
+`[]any{}`), a box a `*bishop.Box`, and a procedure a `bishop.Builtin`
+or `*bishop.Lambda`.
 
 A host passes data or new procedures in with `env.Set(name, value)`
 before evaluation. A `bishop.Builtin` must not modify the lists it is

@@ -7,6 +7,7 @@ package bishop
 	Symbol (Symbol)		foo nil
 	List ([]any)		(a b c) ()
 	Procedure		#<procedure> (marshal only)
+	Box (*Box)		#<box> (marshal only)
 
 	Rules:
 	List{} != nil
@@ -28,7 +29,15 @@ import (
 	"strings"
 )
 
-type Symbol string
+type (
+	Symbol string
+
+	// Box is a mutable cell, the only mutable value. Boxes compare by
+	// identity.
+	Box struct {
+		Val any
+	}
+)
 
 type parser struct {
 	src string
@@ -221,6 +230,8 @@ func marshal(b *strings.Builder, v any) error {
 		b.WriteByte(')')
 	case Builtin, *Lambda:
 		b.WriteString("#<procedure>")
+	case *Box:
+		b.WriteString("#<box>")
 	default:
 		return fmt.Errorf("cannot marshal %T", v)
 	}

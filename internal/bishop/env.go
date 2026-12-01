@@ -2,14 +2,21 @@ package bishop
 
 import "fmt"
 
-// Env is one lexical scope; lookups fall through to the parent.
+// Env is one lexical scope; lookups fall through to the parent. The
+// global scope holds many names in a map. Other scopes hold a few, for
+// which a slice is cheaper to build and to search.
 type Env struct {
+	syms   []Symbol
+	vals   []any
 	vars   map[Symbol]any
 	parent *Env
 }
 
 func NewEnv(parent *Env) *Env {
-	return &Env{vars: map[Symbol]any{}, parent: parent}
+	if parent == nil {
+		return &Env{vars: map[Symbol]any{}}
+	}
+	return &Env{parent: parent}
 }
 
 // Global returns a fresh top-level environment.
@@ -21,8 +28,16 @@ func Global() *Env {
 
 func (e *Env) Get(s Symbol) (any, error) {
 	for ; e != nil; e = e.parent {
-		if v, ok := e.vars[s]; ok {
-			return v, nil
+		if e.vars != nil {
+			if v, ok := e.vars[s]; ok {
+				return v, nil
+			}
+			continue
+		}
+		for i := len(e.syms) - 1; i >= 0; i-- {
+			if e.syms[i] == s {
+				return e.vals[i], nil
+			}
 		}
 	}
 	return nil, fmt.Errorf("unbound symbol %s", s)
@@ -30,5 +45,16 @@ func (e *Env) Get(s Symbol) (any, error) {
 
 // Set binds s in this scope, shadowing any outer binding.
 func (e *Env) Set(s Symbol, v any) {
-	e.vars[s] = v
+	if e.vars != nil {
+		e.vars[s] = v
+		return
+	}
+	for i := len(e.syms) - 1; i >= 0; i-- {
+		if e.syms[i] == s {
+			e.vals[i] = v
+			return
+		}
+	}
+	e.syms = append(e.syms, s)
+	e.vals = append(e.vals, v)
 }

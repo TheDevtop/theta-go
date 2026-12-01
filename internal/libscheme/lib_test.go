@@ -136,6 +136,19 @@ func TestLib(t *testing.T) {
 		{`(string->number "-0x10")`, "-16"},
 		{`(string->number (number->string 123))`, "123"},
 
+		{"(def b (box 1)) (unbox b)", "1"},
+		{"(def b (box 1)) (set-box! b 2)", "2"},
+		{"(def b (box 1)) (set-box! b 2) (unbox b)", "2"},
+		{"(box 1)", "#<box>"},
+		{"(box? (box 1))", "1"},
+		{"(box? 1)", "0"},
+		{"(def b (box 1)) (= b b)", "1"},
+		{"(= (box 1) (box 1))", "0"},
+		{"(def b (box 1)) (= (list b) (list b))", "1"},
+		// A counter keeps its state in a box captured by a closure.
+		{"(def counter (fn () (let ((n (box 0))) (fn () (set-box! n (+ (unbox n) 1)))))) (def c (counter)) (c) (c) (c)", "3"},
+		{"(def f (fn r (apply + r))) (f 1 2 3)", "6"},
+		{"(def f (fn r (cons 0 r))) (map f '(1 2))", "((0 1) (0 2))"},
 		{"(eval '(+ 1 2))", "3"},
 		{"(def f (fn (x) (eval 'x))) (f 1)", "1"},
 		{"(map (fn (x) (eval '(* x x))) '(1 2 3))", "(1 4 9)"},
@@ -145,6 +158,18 @@ func TestLib(t *testing.T) {
 		{"(apply list ())", "()"},
 		{"(apply apply (list + '(1 2)))", "3"},
 		{"(fold apply + '((1 2)))", "3"},
+		{"((partial + 1 2) 3 4)", "10"},
+		{"((partial list))", "()"},
+		{"((partial list 1))", "(1)"},
+		{"(map (partial * 2) '(1 2 3))", "(2 4 6)"},
+		{"(map (partial nth '(a b c)) '(2 0))", "(c a)"},
+		{"(def sub (fn (a b) (- a b))) ((partial sub 10) 3)", "7"},
+		{"(def p (partial list 1)) (p 2) (p 3)", "(1 3)"},
+		{"(procedure? (partial +))", "1"},
+		{"(|> 5)", "5"},
+		{"(|> 3 (fn (x) (* x x)) (partial + 1))", "10"},
+		{"(|> '(1 2 3 4) (partial map (fn (x) (* x x))) (partial filter (fn (x) (> x 4))) (partial fold + 0))", "25"},
+		{`(|> "bishop" (fn (s) (substring s 0 3)) string->symbol)`, "bis"},
 		{"(fold 1 0 ())", "0"},
 		{"(fold - 10 '(1))", "9"},
 
@@ -206,6 +231,15 @@ func TestLibErrors(t *testing.T) {
 		{"(apply 1 ())", "1 is not a procedure"},
 		{"(apply + 1)", "1 is not a list"},
 		{"(eval 'undefined)", "unbound symbol"},
+		{"(partial)", "partial wants at least 1 argument"},
+		{"(partial 1 2)", "partial: 1 is not a procedure"},
+		{"(def sub (fn (a b) (- a b))) ((partial sub 10 3 1))", "wants 2 arguments, got 3"},
+		{"(|>)", "|> wants at least 1 argument"},
+		{"(|> 1 2)", "2 is not a procedure"},
+		{"(|> 1 car (fn (x) x))", "car: 1 is not a list"},
+		{"(unbox 1)", "unbox: 1 is not a box"},
+		{"(set-box! 1 2)", "set-box!: 1 is not a box"},
+		{"(box)", "box wants 1 arguments"},
 		{"(fold 1 0 '(a))", "1 is not a procedure"},
 		{"(def f (fn (x) (eval 'x))) (f 1) x", "unbound symbol x"},
 	}
@@ -217,8 +251,9 @@ func TestLibErrors(t *testing.T) {
 	}
 }
 
-// TestTailCall checks that apply and the last call of fold do not grow
-// the Go stack, under a stack cap that plain recursion would blow through.
+// TestTailCall checks that apply, partial, |> and the last call of fold
+// do not grow the Go stack, under a stack cap that plain recursion would
+// blow through.
 func TestTailCall(t *testing.T) {
 	defer debug.SetMaxStack(debug.SetMaxStack(1 << 20))
 	for _, body := range []string{
@@ -226,6 +261,9 @@ func TestTailCall(t *testing.T) {
 		"(apply apply (list loop (list (- n 1))))",
 		"(fold (fn (acc x) (loop x)) 0 (list (- n 1)))",
 		"(fold (fn (acc x) (if (= x 2) (loop acc) acc)) (- n 1) '(1 2))",
+		"((partial loop (- n 1)))",
+		"((partial apply loop) (list (- n 1)))",
+		"(|> n (partial + -1) loop)",
 	} {
 		got, err := run(t, "(def loop (fn (n) (if (= n 0) 'done "+body+"))) (loop 1000000)")
 		if err != nil {
@@ -234,6 +272,22 @@ func TestTailCall(t *testing.T) {
 		}
 		if got != "done" {
 			t.Errorf("%s = %s, want done", body, got)
+		}
+	}
+}
+
+func BenchmarkFib(b *testing.B) {
+	exprs, err := bishop.Unmarshal("(def fib (fn (n) (if (< n 2) n (+ (fib (- n 1)) (fib (- n 2)))))) (fib 22)")
+	if err != nil {
+		b.Fatal(err)
+	}
+	for b.Loop() {
+		env := bishop.Global()
+		Load(env)
+		for _, x := range exprs {
+			if _, err := bishop.Eval(x, env); err != nil {
+				b.Fatal(err)
+			}
 		}
 	}
 }

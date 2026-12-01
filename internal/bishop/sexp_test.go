@@ -58,6 +58,7 @@ func TestMarshal(t *testing.T) {
 		{Symbol("foo"), "foo"},
 		{[]any{}, "()"},
 		{[]any{Symbol("a"), []any{1, "s"}, []any{}}, `(a (1 "s") ())`},
+		{&Box{Val: 1}, "#<box>"},
 	}
 	for _, tt := range tests {
 		got, err := Marshal(tt.in)

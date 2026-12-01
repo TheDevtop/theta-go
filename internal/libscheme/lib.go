@@ -55,6 +55,7 @@ func Load(env *bishop.Env) {
 		"symbol?":    is[Symbol]("symbol?"),
 		"list?":      is[[]any]("list?"),
 		"procedure?": procedure,
+		"box?":       is[*bishop.Box]("box?"),
 
 		"concat":         concat,
 		"substring":      substring,
@@ -63,8 +64,14 @@ func Load(env *bishop.Env) {
 		"number->string": itoa,
 		"string->number": atoi,
 
-		"error": raise,
-		"apply": apply,
+		"box":      box,
+		"unbox":    unbox,
+		"set-box!": setbox,
+
+		"error":   raise,
+		"apply":   apply,
+		"partial": partial,
+		"|>":      pipe,
 	}
 	for s, f := range lib {
 		env.Set(s, f)
@@ -106,6 +113,8 @@ func typename(v any) string {
 		return "symbol"
 	case []any:
 		return "list"
+	case *bishop.Box:
+		return "box"
 	}
 	return "value"
 }
