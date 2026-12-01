@@ -15,6 +15,7 @@ func TestUnmarshal(t *testing.T) {
 		{"-7 +3 0x1F -0x10 0X0000", []any{-7, 3, 31, -16, 0}},
 		{"9223372036854775807 -9223372036854775808", []any{9223372036854775807, -9223372036854775808}},
 		{`"a\n\"b\"\\"`, []any{"a\n\"b\"\\"}},
+		{`"plain" "x\ny" ""`, []any{"plain", "x\ny", ""}},
 		{"foo + - nil", []any{Symbol("foo"), Symbol("+"), Symbol("-"), Symbol("nil")}},
 		{"()", []any{[]any{}}},
 		{"(a (b 1) ())", []any{[]any{Symbol("a"), []any{Symbol("b"), 1}, []any{}}}},

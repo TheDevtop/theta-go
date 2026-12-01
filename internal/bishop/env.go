@@ -12,6 +12,8 @@ type Env struct {
 	parent *Env
 }
 
+// NewEnv returns an empty scope inside parent. A nil parent makes a
+// global scope.
 func NewEnv(parent *Env) *Env {
 	if parent == nil {
 		return &Env{vars: map[Symbol]any{}}
@@ -26,6 +28,7 @@ func Global() *Env {
 	return e
 }
 
+// Get returns the value of s in the innermost scope that binds it.
 func (e *Env) Get(s Symbol) (any, error) {
 	for ; e != nil; e = e.parent {
 		if e.vars != nil {

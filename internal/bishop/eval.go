@@ -76,16 +76,18 @@ func step(l []any, env *Env) (any, *Env, error) {
 			return nil, nil, err
 		}
 	}
-	return call(f, args)
+	return call(f, args, true)
 }
 
 // call applies f to args, following any Tail a builtin returns, until it
 // has a value or reaches a lambda body, with the same results as a form.
-func call(f any, args []any) (any, *Env, error) {
+// owned reports that args is a fresh slice nobody else holds, so a
+// lambda scope may keep it instead of a copy.
+func call(f any, args []any, owned bool) (any, *Env, error) {
 	for {
 		switch fn := f.(type) {
 		case *Lambda:
-			env, err := fn.bind(args)
+			env, err := fn.bind(args, owned)
 			if err != nil {
 				return nil, nil, err
 			}
@@ -99,16 +101,19 @@ func call(f any, args []any) (any, *Env, error) {
 			if !ok {
 				return v, nil, nil
 			}
-			f, args = t.F, t.Args
+			// A builtin may hand back a slice it keeps or shares, such
+			// as the list given to apply or the bound args of partial.
+			f, args, owned = t.F, t.Args, false
 		default:
 			return nil, nil, fmt.Errorf("%s is not a procedure", show(f))
 		}
 	}
 }
 
-// Apply calls procedure f with already evaluated args.
+// Apply calls procedure f with already evaluated args. The caller keeps
+// ownership of args.
 func Apply(f any, args []any) (any, error) {
-	v, env, err := call(f, args)
+	v, env, err := call(f, args, false)
 	if err != nil {
 		return nil, err
 	}
@@ -119,8 +124,10 @@ func Apply(f any, args []any) (any, error) {
 }
 
 // bind returns a scope for one call of l with its params bound to args.
-func (l *Lambda) bind(args []any) (*Env, error) {
-	var vals []any
+// A define in the body writes to the scope's vals, so args is copied
+// unless owned says no one else can see it.
+func (l *Lambda) bind(args []any, owned bool) (*Env, error) {
+	vals := args
 	switch {
 	case l.variadic:
 		if args == nil {
@@ -129,11 +136,12 @@ func (l *Lambda) bind(args []any) (*Env, error) {
 		vals = []any{args}
 	case len(args) != len(l.params):
 		return nil, fmt.Errorf("procedure wants %d arguments, got %d", len(l.params), len(args))
-	default:
+	case !owned:
 		vals = slices.Clone(args)
 	}
 	// The scope shares params, which has no spare capacity, so a define
-	// in the body appends to a copy, never to params itself.
+	// in the body appends to a copy, never to params itself. Owned args
+	// come from step at exact length, so the same holds for vals.
 	return &Env{syms: l.params, vals: vals, parent: l.env}, nil
 }
 
@@ -148,6 +156,7 @@ func IsSpecial(s Symbol) bool {
 	return special(s) != nil
 }
 
+// special returns the form named s, or nil if s names none.
 func special(s Symbol) form {
 	switch s {
 	case "quote":
@@ -261,7 +270,12 @@ func let(args []any, env *Env) (any, *Env, error) {
 	if !ok {
 		return nil, nil, fmt.Errorf("let: %s is not a binding list", show(args[0]))
 	}
-	scope := NewEnv(env)
+	// Sized up front: the scope is built here, so its slices are its own.
+	scope := &Env{
+		syms:   make([]Symbol, 0, len(binds)),
+		vals:   make([]any, 0, len(binds)),
+		parent: env,
+	}
 	for _, b := range binds {
 		p, ok := b.([]any)
 		if !ok || len(p) != 2 {

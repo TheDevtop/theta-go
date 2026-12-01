@@ -50,6 +50,8 @@ var (
 	keyword = "\x1b[1;35m"
 )
 
+// repl reads, evaluates and prints lines from the terminal until EOF.
+// Errors are printed and do not end the session; ^C drops the line.
 func repl() error {
 	env := newenv()
 	rl := readline.NewShell()
@@ -96,26 +98,30 @@ func eval(line string, env *bishop.Env) error {
 // complete reports whether s can be handed to the reader. An excess ')'
 // counts as complete so that the reader reports it.
 func complete(s string) bool {
-	_, depth, instr := lex(s)
+	depth, instr := lex(s, func(token) {})
 	return depth == 0 && !instr
 }
 
+// highlight returns s with ANSI colors added. It runs on every
+// keystroke, so tokens are written out as lexed rather than collected.
 func highlight(s string) string {
-	toks, _, _ := lex(s)
 	var b strings.Builder
-	for _, t := range toks {
+	b.Grow(2 * len(s))
+	lex(s, func(t token) {
 		c := color(t)
 		if c == "" {
 			b.WriteString(t.text)
-			continue
+			return
 		}
 		b.WriteString(c)
 		b.WriteString(t.text)
 		b.WriteString(reset)
-	}
+	})
 	return b.String()
 }
 
+// color returns the escape sequence that starts t, or "" to leave t
+// plain.
 func color(t token) string {
 	switch t.kind {
 	case open, close:
@@ -133,9 +139,9 @@ func color(t token) string {
 }
 
 // lex splits s into tokens by the same delimiter rules as bishop's
-// reader. It also returns the paren depth left open at the end, and
-// whether the last string is unterminated.
-func lex(s string) (toks []token, depth int, instr bool) {
+// reader and passes each to emit in order. It returns the paren depth
+// left open at the end, and whether the last string is unterminated.
+func lex(s string, emit func(token)) (depth int, instr bool) {
 	for i := 0; i < len(s); {
 		c := s[i]
 		j := i + 1
@@ -182,8 +188,8 @@ func lex(s string) (toks []token, depth int, instr bool) {
 			}
 		}
 		t.text = s[i:j]
-		toks = append(toks, t)
+		emit(t)
 		i = j
 	}
-	return toks, depth, instr
+	return depth, instr
 }

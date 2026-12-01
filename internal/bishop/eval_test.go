@@ -146,6 +146,37 @@ func TestEvalErrors(t *testing.T) {
 	}
 }
 
+// TestOwnership checks that a define in a lambda body never writes
+// through to an argument slice the caller still holds.
+func TestOwnership(t *testing.T) {
+	env := testenv()
+	kept := []any{1}
+	env.Set("tail", Builtin(func(a []any) (any, error) {
+		return Tail{F: a[0], Args: kept}, nil
+	}))
+	exprs, err := Unmarshal("(define f (lambda (x) (begin (define x 2) x))) (tail f)")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var v any
+	for _, x := range exprs {
+		if v, err = Eval(x, env); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if v != 2 || kept[0] != 1 {
+		t.Errorf("tail call: got %v, kept %v", v, kept)
+	}
+	f, err := env.Get("f")
+	if err != nil {
+		t.Fatal(err)
+	}
+	args := []any{1}
+	if v, err = Apply(f, args); err != nil || v != 2 || args[0] != 1 {
+		t.Errorf("Apply: got %v, %v, args %v", v, err, args)
+	}
+}
+
 // TestTailCall checks that tail calls in if, cond, let, begin, and, or and eval
 // do not grow the Go stack: each loop recurses a million times under a
 // stack cap that plain recursion would blow through.

@@ -39,9 +39,13 @@ type (
 	}
 )
 
+// parser reads s-expressions from src, starting at pos. stack holds the
+// elements of the lists still open, so that each finished list is
+// allocated once at its final length.
 type parser struct {
-	src string
-	pos int
+	src   string
+	pos   int
+	stack []any
 }
 
 // Unmarshal parses every top-level expression in s.
@@ -70,10 +74,12 @@ func Marshal(v any) (string, error) {
 	return b.String(), nil
 }
 
+// eof reports whether all of src has been read.
 func (p *parser) eof() bool {
 	return p.pos >= len(p.src)
 }
 
+// skip moves past white space and comments.
 func (p *parser) skip() {
 	for !p.eof() {
 		c := p.src[p.pos]
@@ -90,6 +96,7 @@ func (p *parser) skip() {
 	}
 }
 
+// expr reads one expression.
 func (p *parser) expr() (any, error) {
 	p.skip()
 	if p.eof() {
@@ -115,8 +122,11 @@ func (p *parser) expr() (any, error) {
 	return p.atom()
 }
 
+// list reads the elements of a list up to its ')'; the '(' has been
+// consumed. The result is never nil, so () reads as an empty list. On
+// error the stack is left as is, since the parse is abandoned.
 func (p *parser) list() (any, error) {
-	l := []any{}
+	base := len(p.stack)
 	for {
 		p.skip()
 		if p.eof() {
@@ -124,18 +134,32 @@ func (p *parser) list() (any, error) {
 		}
 		if p.src[p.pos] == ')' {
 			p.pos++
+			l := append([]any{}, p.stack[base:]...)
+			p.stack = p.stack[:base]
 			return l, nil
 		}
 		v, err := p.expr()
 		if err != nil {
 			return nil, err
 		}
-		l = append(l, v)
+		p.stack = append(p.stack, v)
 	}
 }
 
+// str reads a string literal up to its closing '"'; the opening '"'
+// has been consumed. A string without escapes is sliced from src
+// rather than copied.
 func (p *parser) str() (any, error) {
+	start := p.pos
+	for !p.eof() && p.src[p.pos] != '"' && p.src[p.pos] != '\\' {
+		p.pos++
+	}
+	if !p.eof() && p.src[p.pos] == '"' {
+		p.pos++
+		return p.src[start : p.pos-1], nil
+	}
 	var b strings.Builder
+	b.WriteString(p.src[start:p.pos])
 	for !p.eof() {
 		c := p.src[p.pos]
 		p.pos++
@@ -163,6 +187,7 @@ func (p *parser) str() (any, error) {
 	return nil, errors.New("unterminated string")
 }
 
+// atom reads a number or a symbol up to the next delimiter.
 func (p *parser) atom() (any, error) {
 	start := p.pos
 	for !p.eof() && !IsDelim(p.src[p.pos]) {
@@ -181,26 +206,32 @@ func (p *parser) atom() (any, error) {
 
 // number parses decimal or 0x hex with an optional sign. ParseInt's base 0
 // is avoided because it would also read 017 as octal and accept 0b and _.
+// ParseInt takes the sign itself, so only hex, whose prefix sits between
+// sign and digits, needs a new string.
 func number(tok string) (int, error) {
-	sign := ""
+	sign, digits := "", tok
 	if tok[0] == '+' || tok[0] == '-' {
-		sign, tok = tok[:1], tok[1:]
+		sign, digits = tok[:1], tok[1:]
 	}
-	base := 10
-	if len(tok) > 2 && tok[0] == '0' && (tok[1] == 'x' || tok[1] == 'X') {
-		base, tok = 16, tok[2:]
+	var n int64
+	var err error
+	if len(digits) > 2 && digits[0] == '0' && (digits[1] == 'x' || digits[1] == 'X') {
+		n, err = strconv.ParseInt(sign+digits[2:], 16, 0)
+	} else {
+		n, err = strconv.ParseInt(tok, 10, 0)
 	}
-	n, err := strconv.ParseInt(sign+tok, base, 0)
 	if err != nil {
 		return 0, err
 	}
 	return int(n), nil
 }
 
+// marshal writes v to b; it fails on values with no printed form.
 func marshal(b *strings.Builder, v any) error {
 	switch v := v.(type) {
 	case int:
-		b.WriteString(strconv.Itoa(v))
+		var buf [20]byte
+		b.Write(strconv.AppendInt(buf[:0], int64(v), 10))
 	case string:
 		b.WriteByte('"')
 		for i := 0; i < len(v); i++ {
@@ -238,14 +269,17 @@ func marshal(b *strings.Builder, v any) error {
 	return nil
 }
 
+// IsSpace reports whether c is white space to the reader.
 func IsSpace(c byte) bool {
 	return c == ' ' || c == '\t' || c == '\n' || c == '\r' || c == '\f' || c == '\v'
 }
 
+// IsDelim reports whether c ends an atom.
 func IsDelim(c byte) bool {
 	return IsSpace(c) || c == '(' || c == ')' || c == '"' || c == '\'' || c == ';'
 }
 
+// isdigit reports whether c is a decimal digit.
 func isdigit(c byte) bool {
 	return c >= '0' && c <= '9'
 }

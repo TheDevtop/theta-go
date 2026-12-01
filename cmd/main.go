@@ -19,6 +19,8 @@ import (
 	"github.com/TheDevtop/theta-go/internal/libscheme"
 )
 
+// main picks a form from the arguments and stdin, and exits 1 with a
+// diagnostic on stderr if it fails.
 func main() {
 	var err error
 	switch {
@@ -35,6 +37,7 @@ func main() {
 	}
 }
 
+// newenv returns a global environment with the scheme library loaded.
 func newenv() *bishop.Env {
 	env := bishop.Global()
 	libscheme.Load(env)
@@ -78,6 +81,8 @@ func files(names []string) error {
 	return show(last)
 }
 
+// stream evaluates all of r in a fresh environment and prints the
+// last value.
 func stream(r io.Reader) error {
 	buf, err := io.ReadAll(r)
 	if err != nil {
@@ -103,6 +108,7 @@ func show(v any) error {
 	return nil
 }
 
+// isterm reports whether f is a terminal rather than a file or pipe.
 func isterm(f *os.File) bool {
 	fi, err := f.Stat()
 	return err == nil && fi.Mode()&os.ModeCharDevice != 0

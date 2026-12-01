@@ -27,8 +27,15 @@ func TestComplete(t *testing.T) {
 	}
 }
 
+// tokens collects what lex emits for s.
+func tokens(s string) []token {
+	var toks []token
+	lex(s, func(t token) { toks = append(toks, t) })
+	return toks
+}
+
 func TestLex(t *testing.T) {
-	toks, _, _ := lex(`(if (= x 0x1F) "s" 'a) ; c`)
+	toks := tokens(`(if (= x 0x1F) "s" 'a) ; c`)
 	want := []struct {
 		kind  kind
 		text  string
@@ -50,7 +57,7 @@ func TestLex(t *testing.T) {
 			t.Errorf("token %d = %+v, want %+v", i, g, w)
 		}
 	}
-	if toks, _, _ := lex(")"); toks[0].kind != stray {
+	if toks := tokens(")"); toks[0].kind != stray {
 		t.Errorf("lone ) is %v, want stray", toks[0].kind)
 	}
 }
