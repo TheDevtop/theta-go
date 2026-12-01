@@ -72,6 +72,7 @@ func Load(env *bishop.Env) {
 		"apply":   apply,
 		"partial": partial,
 		"|>":      pipe,
+		"load":    load(env),
 	}
 	for s, f := range lib {
 		env.Set(s, f)

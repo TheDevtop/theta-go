@@ -3,6 +3,7 @@ package libscheme
 import (
 	"errors"
 	"fmt"
+	"os"
 	"slices"
 
 	"github.com/TheDevtop/theta-go/internal/bishop"
@@ -49,6 +50,36 @@ func partial(a []any) (any, error) {
 	return bishop.Builtin(func(rest []any) (any, error) {
 		return bishop.Tail{F: f, Args: append(bound, rest...)}, nil
 	}), nil
+}
+
+// load returns (load name), which evaluates the file name in env and
+// yields its last value. Builtins see no scope, so env is fixed here:
+// definitions in the file, and in files it loads, are global.
+func load(env *bishop.Env) bishop.Builtin {
+	return func(a []any) (any, error) {
+		if err := arity("load", a, 1); err != nil {
+			return nil, err
+		}
+		name, err := arg[string]("load", a, 0)
+		if err != nil {
+			return nil, err
+		}
+		buf, err := os.ReadFile(name)
+		if err != nil {
+			return nil, fmt.Errorf("load: %v", err)
+		}
+		exprs, err := bishop.Unmarshal(string(buf))
+		if err != nil {
+			return nil, fmt.Errorf("%s: %v", name, err)
+		}
+		var v any = 0
+		for _, x := range exprs {
+			if v, err = bishop.Eval(x, env); err != nil {
+				return nil, fmt.Errorf("%s: %v", name, err)
+			}
+		}
+		return v, nil
+	}
 }
 
 // (|> x f...) passes x through each f in turn, left to right. The last

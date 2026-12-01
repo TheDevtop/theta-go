@@ -589,6 +589,22 @@ procedures lets them share state:
 |----------------|-----------------------------------------------------|
 | `(error msg)`  | stops evaluation with the string `msg`              |
 
+### 6.10 Loading files
+
+| Procedure        | Result                                          |
+|------------------|-------------------------------------------------|
+| `(load name)`    | evaluates the file `name`, yields its last value |
+
+The expressions in the file are evaluated in the global environment,
+wherever `load` is called from, so its definitions are seen by the
+whole program. A loaded file may itself call `load`. A relative `name`
+is found from the directory Theta was started in. An empty file yields
+`0`.
+
+```scheme
+(load "lib.th")
+```
+
 ---
 
 ## 7. Errors

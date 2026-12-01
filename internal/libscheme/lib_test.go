@@ -4,6 +4,7 @@ package libscheme
 // exercised by evaluating bishop source against an env set up by Load.
 
 import (
+	"os"
 	"runtime/debug"
 	"strings"
 	"testing"
@@ -244,6 +245,49 @@ func TestLibErrors(t *testing.T) {
 		{"(def f (fn (x) (eval 'x))) (f 1) x", "unbound symbol x"},
 	}
 	for _, tt := range tests {
+		_, err := run(t, tt.in)
+		if err == nil || !strings.Contains(err.Error(), tt.want) {
+			t.Errorf("%s: got error %v, want %q", tt.in, err, tt.want)
+		}
+	}
+}
+
+// TestLoad checks that a loaded file, and any file it loads, defines in
+// the global env even when loaded from an inner scope.
+func TestLoad(t *testing.T) {
+	t.Chdir(t.TempDir())
+	files := map[string]string{
+		"b.th":   "(def sq (fn (x) (* x x)))",
+		"a.th":   "(let ((y 1)) (load \"b.th\")) (def cube (fn (x) (* x (sq x)))) 'a",
+		"e.th":   "",
+		"bad.th": "(car ())",
+	}
+	for name, src := range files {
+		if err := os.WriteFile(name, []byte(src), 0666); err != nil {
+			t.Fatal(err)
+		}
+	}
+	tests := []struct{ in, want string }{
+		{`(load "a.th")`, "a"},
+		{`((fn () (load "a.th"))) (list (sq 3) (cube 2))`, "(9 8)"},
+		{`(load "e.th")`, "0"},
+	}
+	for _, tt := range tests {
+		got, err := run(t, tt.in)
+		if err != nil {
+			t.Errorf("%s: %v", tt.in, err)
+			continue
+		}
+		if got != tt.want {
+			t.Errorf("%s = %s, want %s", tt.in, got, tt.want)
+		}
+	}
+	for _, tt := range []struct{ in, want string }{
+		{`(load "bad.th")`, "bad.th: car of empty list"},
+		{`(load "nope.th")`, "load: open nope.th"},
+		{"(load 1)", "load: 1 is not a string"},
+		{"(load)", "load wants 1 arguments"},
+	} {
 		_, err := run(t, tt.in)
 		if err == nil || !strings.Contains(err.Error(), tt.want) {
 			t.Errorf("%s: got error %v, want %q", tt.in, err, tt.want)
