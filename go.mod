@@ -1,7 +1,10 @@
 module github.com/TheDevtop/theta-go
 
-go 1.24.2
+go 1.27.4
 
-require github.com/chzyer/readline v1.5.1
+require github.com/reeflective/readline v1.3.0
 
-require golang.org/x/sys v0.34.0 // indirect
+require (
+	github.com/rivo/uniseg v0.4.7 // indirect
+	golang.org/x/sys v0.50.0 // indirect
+)
