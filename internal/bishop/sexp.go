@@ -1,27 +1,5 @@
 package bishop
 
-/*
-	Native types:
-	Numbers (int)		42 -7 0x1F
-	String (string)		"a\n\"b\"\\"
-	Symbol (Symbol)		foo nil
-	List ([]any)		(a b c) ()
-	Procedure		#<procedure> (marshal only)
-	Box (*Box)		#<box> (marshal only)
-
-	Rules:
-	List{} != nil
-	nil == 0 == 0x0000
-	'nil != 0
-	"hello" != Symbol("hello")
-	'hello == Symbol("hello")
-	'hello != "hello"
-
-	The reader knows nothing of nil or quote semantics: nil reads as a
-	plain symbol and 'x as (quote x); eval and env give them meaning.
-	The reader also accepts ; line comments.
-*/
-
 import (
 	"errors"
 	"fmt"
