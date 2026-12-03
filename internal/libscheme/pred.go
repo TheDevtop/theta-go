@@ -81,6 +81,19 @@ func null(a []any) (any, error) {
 	return bool2int(ok && len(l) == 0), nil
 }
 
+func empty(a []any) (any, error) {
+	if err := arity("empty?", a, 1); err != nil {
+		return nil, err
+	}
+	switch v := a[0].(type) {
+	case []any:
+		return bool2int(len(v) == 0), nil
+	case string:
+		return bool2int(len(v) == 0), nil
+	}
+	return nil, fmt.Errorf("empty?: %s is not a list or string", show(a[0]))
+}
+
 func is[T any](name string) bishop.Builtin {
 	return func(a []any) (any, error) {
 		if err := arity(name, a, 1); err != nil {

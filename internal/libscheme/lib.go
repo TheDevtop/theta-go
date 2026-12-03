@@ -56,10 +56,10 @@ func Load(env *bishop.Env) {
 		"list?":      is[[]any]("list?"),
 		"procedure?": procedure,
 		"box?":       is[*bishop.Box]("box?"),
+		"empty?":     empty,
 
 		"concat":         concat,
 		"substring":      substring,
-		"string->symbol": tosymbol,
 		"symbol->string": tostring,
 		"number->string": itoa,
 		"string->number": atoi,

@@ -142,7 +142,7 @@ A string and a symbol with the same spelling are different values:
 
 ```scheme
 (= 'hello "hello")                    ; => 0
-(= 'hello (string->symbol "hello"))   ; => 1
+(= "hello" (symbol->string 'hello))   ; => 1
 ```
 
 ### Printed form
@@ -488,6 +488,7 @@ shares structure with its arguments.
 | `(cdr l)`            | all but the first element of a non-empty list  |
 | `(null? x)`          | `1` if `x` is `()`                             |
 | `(len x)`            | length of a list, or bytes in a string         |
+| `(empty? x)`         | `1` if `x` is `()` or `""`                     |
 | `(append l...)`      | the lists joined end to end                    |
 | `(reverse l)`        | `l` in reverse order                           |
 | `(nth l i)`          | element `i`, counting from `0`                 |
@@ -541,7 +542,6 @@ not equal to anything, not even itself (section 6.3).
 |----------------------------|------------------------------------------|
 | `(concat s...)`            | the strings joined; `(concat)` is `""`   |
 | `(substring s start end)`  | bytes `start` up to but not including `end` |
-| `(string->symbol s)`       | the symbol spelled `s`                   |
 | `(symbol->string sym)`     | the spelling of `sym`                    |
 | `(number->string n)`       | `n` in decimal                           |
 | `(string->number s)`       | the number `s` spells                    |
@@ -809,8 +809,9 @@ it never builds a list.
 A metacircular evaluator is an interpreter for a Lisp written in that
 same Lisp. The idea goes back to McCarthy's original description of
 Lisp, and Abelson and Sussman made it the centrepiece of *Structure and
-Interpretation of Computer Programs*. This appendix builds one for a
-large subset of Theta, written in Theta.
+Interpretation of Computer Programs*. This appendix follows the
+evaluator of section 4.1 of that book, adapted to Theta, and runs a
+large subset of Theta.
 
 ### Design
 
@@ -819,18 +820,31 @@ special forms `quote`, `if`, `fn`, `def`, `begin`, `cond`, `let` and
 `eval`, and procedure calls. Programs are ordinary Theta lists, so no
 reader is needed: quoting a program is enough.
 
-- **Environments are lists of frames.** The innermost frame comes
-  first. A frame is a box holding a list of `(name value)` bindings.
-  `def` adds a binding to the innermost frame with `set-box!`, so every
+The shape is the book's. `m-eval` classifies an expression and hands
+it to a procedure for that kind of expression: `eval-if`,
+`eval-sequence`, `eval-definition`, `list-of-values`. `cond` and `let`
+are derived expressions: `cond->if` and `let->combination` rewrite them
+into simpler ones, which are evaluated in their place. Theta reserves
+the name `eval`, hence `m-eval`.
+
+Three things differ from the book:
+
+- **Procedures are Theta procedures.** In the book, `eval` builds
+  procedures as tagged lists and `apply` takes them apart again. Here
+  `make-procedure` returns a variadic Theta procedure that extends the
+  environment with its arguments and evaluates the body there. Calling
+  one is just Theta's `apply`, so there is no separate `m-apply`, and
+  an interpreted procedure can be passed to Theta's `map`, `filter` and
+  `fold` like any other.
+- **Frames are boxes.** As in the book, an environment is a list of
+  frames, innermost first, and a frame holds a list of variables and a
+  list of their values. The book changes a frame with `set-car!`; Theta
+  has no pairs, so a frame is a box. `define-variable!` puts a new
+  binding in front of the first frame with `set-box!`, so every
   procedure that shares the frame sees it, including procedures defined
   earlier. That is all recursion and mutual recursion need.
-- **Procedures are Theta procedures.** `fn` makes a variadic Theta
-  procedure that collects its arguments, binds them in a new frame and
-  evaluates the body there. Calling one is just `apply`, and it can be
-  passed to Theta's `map`, `filter` and `fold` like any other
-  procedure.
-- **Primitives are borrowed from Theta.** The outermost frame binds a
-  list of names to their Theta values, found with `eval`.
+- **There is no assignment.** Theta has no `set!`, so neither does the
+  interpreted language, and `set-variable-value!` is left out.
 
 ### The program
 
@@ -841,112 +855,174 @@ evaluator run itself later on.
 ```scheme
 (def evaluator '(
 
-  ; Evaluate expression x in environment env.
+  ; Evaluate expression exp in environment env.
   (def m-eval
-    (fn (x env)
-      (cond ((symbol? x) (lookup x env))
-            ((not (list? x)) x)
-            ((null? x) x)
-            ((= (car x) 'quote) (nth x 1))
-            ((= (car x) 'if)
-             (if (m-eval (nth x 1) env)
-                 (m-eval (nth x 2) env)
-                 (if (= (len x) 4) (m-eval (nth x 3) env) 0)))
-            ((= (car x) 'fn) (m-fn (nth x 1) (nth x 2) env))
-            ((= (car x) 'def)
-             (m-define (nth x 1) (m-eval (nth x 2) env) env))
-            ((= (car x) 'begin) (m-seq (cdr x) env))
-            ((= (car x) 'cond) (m-cond (cdr x) env))
-            ((= (car x) 'let)
-             (m-eval (cons (list 'fn (map car (nth x 1)) (nth x 2))
-                           (map (fn (b) (nth b 1)) (nth x 1)))
-                     env))
-            ((= (car x) 'eval) (m-eval (m-eval (nth x 1) env) env))
-            (else (apply (m-eval (car x) env)
-                         (map (fn (a) (m-eval a env)) (cdr x)))))))
+    (fn (exp env)
+      (cond ((self-evaluating? exp) exp)
+            ((symbol? exp) (lookup-variable-value exp env))
+            ((tagged-list? exp 'quote) (nth exp 1))
+            ((tagged-list? exp 'def) (eval-definition exp env))
+            ((tagged-list? exp 'if) (eval-if exp env))
+            ((tagged-list? exp 'fn)
+             (make-procedure (nth exp 1) (nth exp 2) env))
+            ((tagged-list? exp 'begin) (eval-sequence (cdr exp) env))
+            ((tagged-list? exp 'cond) (m-eval (cond->if exp) env))
+            ((tagged-list? exp 'let) (m-eval (let->combination exp) env))
+            ((tagged-list? exp 'eval) (m-eval (m-eval (nth exp 1) env) env))
+            ((list? exp)
+             (apply (m-eval (car exp) env)
+                    (list-of-values (cdr exp) env)))
+            (else (error "unknown expression type")))))
+
+  (def self-evaluating?
+    (fn (exp)
+      (cond ((number? exp) 1)
+            ((string? exp) 1)
+            ((null? exp) 1)
+            (else 0))))
+
+  (def tagged-list?
+    (fn (exp tag) (if (list? exp) (= (car exp) tag) 0)))
+
+  (def list-of-values
+    (fn (exps env)
+      (if (null? exps)
+          ()
+          (cons (m-eval (car exps) env)
+                (list-of-values (cdr exps) env)))))
+
+  (def eval-if
+    (fn (exp env)
+      (if (m-eval (nth exp 1) env)
+          (m-eval (nth exp 2) env)
+          (if (= (len exp) 4) (m-eval (nth exp 3) env) 0))))
+
+  (def eval-sequence
+    (fn (exps env)
+      (cond ((null? exps) 0)
+            ((null? (cdr exps)) (m-eval (car exps) env))
+            (else (begin (m-eval (car exps) env)
+                         (eval-sequence (cdr exps) env))))))
+
+  (def eval-definition
+    (fn (exp env)
+      (define-variable! (nth exp 1) (m-eval (nth exp 2) env) env)))
 
   ; A procedure made by fn is a Theta procedure.
-  (def m-fn
-    (fn (params body env)
-      (fn args (m-eval body (cons (box (bind params args)) env)))))
+  (def make-procedure
+    (fn (parameters body env)
+      (fn args (m-eval body (extend-environment parameters args env)))))
 
-  (def m-seq
-    (fn (body env)
-      (cond ((null? body) 0)
-            ((null? (cdr body)) (m-eval (car body) env))
-            (else (begin (m-eval (car body) env)
-                         (m-seq (cdr body) env))))))
+  ; Derived expressions are rewritten into simpler ones.
+  (def cond->if (fn (exp) (expand-clauses (cdr exp))))
 
-  (def m-cond
-    (fn (clauses env)
-      (cond ((null? clauses) 0)
-            ((= (car (car clauses)) 'else)
-             (m-eval (nth (car clauses) 1) env))
-            ((m-eval (car (car clauses)) env)
-             (m-eval (nth (car clauses) 1) env))
-            (else (m-cond (cdr clauses) env)))))
+  (def expand-clauses
+    (fn (clauses)
+      (if (null? clauses)
+          0
+          (let ((first (car clauses)) (rest (cdr clauses)))
+            (if (= (car first) 'else)
+                (if (null? rest)
+                    (nth first 1)
+                    (error "else clause isn't last"))
+                (list 'if (car first) (nth first 1)
+                      (expand-clauses rest)))))))
+
+  (def let->combination
+    (fn (exp)
+      (cons (list 'fn (map car (nth exp 1)) (nth exp 2))
+            (map (fn (b) (nth b 1)) (nth exp 1)))))
 
   ; An environment is a list of frames, innermost first. A frame is a
-  ; box holding a list of (name value) bindings.
-  (def lookup
-    (fn (s env)
+  ; box holding a list of variables and a list of their values.
+  (def make-frame
+    (fn (variables values) (box (list variables values))))
+
+  (def extend-environment
+    (fn (vars vals base-env)
+      (cond ((symbol? vars) (cons (make-frame (list vars) (list vals)) base-env))
+            ((= (len vars) (len vals)) (cons (make-frame vars vals) base-env))
+            ((< (len vars) (len vals)) (error "too many arguments supplied"))
+            (else (error "too few arguments supplied")))))
+
+  (def lookup-variable-value
+    (fn (var env)
       (if (null? env)
-          (error (concat "unbound symbol " (symbol->string s)))
-          (scan s (unbox (car env)) (cdr env)))))
+          (error (concat "unbound variable " (symbol->string var)))
+          (let ((frame (unbox (car env))))
+            (scan var (nth frame 0) (nth frame 1) (cdr env))))))
 
   (def scan
-    (fn (s bindings env)
-      (cond ((null? bindings) (lookup s env))
-            ((= s (car (car bindings))) (nth (car bindings) 1))
-            (else (scan s (cdr bindings) env)))))
+    (fn (var vars vals env)
+      (cond ((null? vars) (lookup-variable-value var env))
+            ((= var (car vars)) (car vals))
+            (else (scan var (cdr vars) (cdr vals) env)))))
 
-  (def m-define
-    (fn (name val env)
-      (begin
-        (set-box! (car env) (cons (list name val) (unbox (car env))))
-        name)))
-
-  ; Pair parameters with arguments. A lone symbol takes them all.
-  (def bind
-    (fn (params args)
-      (cond ((symbol? params) (list (list params args)))
-            ((null? params)
-             (if (null? args) () (error "too many arguments")))
-            ((null? args) (error "too few arguments"))
-            (else (cons (list (car params) (car args))
-                        (bind (cdr params) (cdr args)))))))
+  (def define-variable!
+    (fn (var val env)
+      (let ((frame (unbox (car env))))
+        (begin
+          (set-box! (car env) (list (cons var (nth frame 0))
+                                    (cons val (nth frame 1))))
+          var))))
 
   ; The primitives are borrowed from Theta.
-  (def global
-    (list (box (cons (list 'nil 0)
-                     (map (fn (s) (list s (eval s)))
-                          '(+ - * / % = < > not car cdr cons list append
-                            null? nth len map apply symbol? list?
-                            procedure? concat symbol->string error
-                            box unbox set-box!))))))
+  (def primitive-procedures
+    (list (list '+ +) (list '- -) (list '* *) (list '/ /) (list '% %)
+          (list '= =) (list '< <) (list '> >) (list 'not not)
+          (list 'car car) (list 'cdr cdr) (list 'cons cons)
+          (list 'list list) (list 'append append) (list 'null? null?)
+          (list 'nth nth) (list 'len len) (list 'map map)
+          (list 'apply apply) (list 'number? number?)
+          (list 'string? string?) (list 'symbol? symbol?)
+          (list 'list? list?) (list 'procedure? procedure?)
+          (list 'concat concat) (list 'symbol->string symbol->string)
+          (list 'error error) (list 'box box) (list 'unbox unbox)
+          (list 'set-box! set-box!)))
+
+  (def setup-environment
+    (fn ()
+      (let ((initial-env
+             (extend-environment (map car primitive-procedures)
+                                 (map (fn (p) (nth p 1)) primitive-procedures)
+                                 ())))
+        (begin
+          (define-variable! 'nil 0 initial-env)
+          initial-env))))
+
+  (def the-global-environment (setup-environment))
 
   ; Run a program, a list of expressions, in a fresh top-level frame.
-  (def run (fn (program) (m-seq program (cons (box ()) global))))
+  (def run
+    (fn (program)
+      (eval-sequence program
+                     (extend-environment () () the-global-environment))))
 ))
 
 (eval (cons 'begin evaluator))
 ```
 
-`m-eval` dispatches on the form of an expression: symbols are looked
-up, other atoms evaluate to themselves, special forms are handled case
-by case, and everything else is a call. A call evaluates the head and
-the arguments and hands them to `apply`. `let` is rewritten into a call
-of an `fn`, and `eval` evaluates its argument and then evaluates the
-result.
+`m-eval` tests for each kind of expression in turn. Numbers, strings
+and `()` evaluate to themselves, symbols are looked up, and
+`tagged-list?` recognises the special forms by their first element.
+Any other list is a call: `list-of-values` evaluates the arguments left
+to right, and Theta's `apply` makes the call.
 
-`m-fn` is where interpreted procedures come from. `bind` pairs the
-parameters with the arguments and understands both parameter forms of
-Theta: a list of symbols, and a lone symbol that takes every
-argument.
+`cond->if` turns a `cond` into nested `if`s, with `0` when no clause
+matches, and `let->combination` turns a `let` into a call of an `fn`.
+`eval` evaluates its argument and then evaluates the result.
 
-`lookup` and `scan` search the frames from the inside out. `m-define`
-puts a new binding in front of the innermost frame, so a second `def`
-of the same name shadows the first.
+`extend-environment` pairs the parameters with the arguments and
+understands both parameter forms of Theta: a list of symbols, and a
+lone symbol that takes every argument. `lookup-variable-value` and
+`scan` search the frames from the inside out. Since `define-variable!`
+adds bindings in front, a second `def` of the same name shadows the
+first.
+
+The primitives are borrowed from Theta, by name, in
+`primitive-procedures`. `setup-environment` puts them in the outermost
+frame together with `nil`, and `run` gives every program a fresh
+top-level frame of its own.
 
 The evaluator only uses forms and primitives that it implements itself,
 which is what lets it run its own source.
@@ -975,8 +1051,8 @@ which is what lets it run its own source.
        (def c (counter))
        (c) (c) (c)))                            ; => 3
 
-(run '(undefined))          ; error: unbound symbol undefined
-(run '(((fn (x) x))))       ; error: too few arguments
+(run '(undefined))      ; error: unbound variable undefined
+(run '(((fn (x) x))))   ; error: too few arguments supplied
 ```
 
 The call at the end of `m-eval` goes through `apply`, which calls in
@@ -1013,7 +1089,7 @@ needs the inner copy to know its own source:
 ```
 
 Each level is much slower than the one beneath it: the last example
-takes about a third of a second to add two numbers.
+takes more than a second to add two numbers.
 
 ### Differences from Theta
 
@@ -1021,9 +1097,10 @@ The interpreted language is close to Theta, but not identical:
 
 - Only the short names `fn` and `def` exist, not `lambda` and `define`,
   and there is no `and` or `or`.
-- Only the primitives listed in `global` are available.
-- Errors raised by the evaluator itself, such as a wrong number of
-  arguments, are worded differently.
+- Only the primitives listed in `primitive-procedures` are available.
+- An `else` clause must come last in a `cond`.
+- Errors raised by the evaluator itself, such as an unbound variable or
+  a wrong number of arguments, are worded differently.
 
 ---
 

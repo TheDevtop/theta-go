@@ -40,17 +40,6 @@ func substring(a []any) (any, error) {
 	return s[start:end], nil
 }
 
-func tosymbol(a []any) (any, error) {
-	if err := arity("string->symbol", a, 1); err != nil {
-		return nil, err
-	}
-	s, err := arg[string]("string->symbol", a, 0)
-	if err != nil {
-		return nil, err
-	}
-	return Symbol(s), nil
-}
-
 func tostring(a []any) (any, error) {
 	if err := arity("symbol->string", a, 1); err != nil {
 		return nil, err
