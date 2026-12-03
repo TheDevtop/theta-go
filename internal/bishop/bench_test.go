@@ -40,7 +40,7 @@ func BenchmarkLet(b *testing.B) {
 	bench(b, "(define loop (lambda (n) (let ((m (- n 1)) (k 2)) (cond ((= n 0) 'done) (else (loop m))))))", "(loop 100000)")
 }
 
-var src = strings.Repeat(`(define f (lambda (x y) (if (= x 0) "zero\n" (+ x y 0x1F -7)))) ; c
+var src = strings.Repeat(`(define f (lambda (x y) (if (= x 0) "zero\n" (+ x y 31 -7)))) ; c
 '(a b (c d) "e")
 `, 1000)
 

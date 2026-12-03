@@ -12,7 +12,7 @@ func TestUnmarshal(t *testing.T) {
 	}{
 		{"", nil},
 		{"42", []any{42}},
-		{"-7 +3 0x1F -0x10 0X0000", []any{-7, 3, 31, -16, 0}},
+		{"-7 +3 31 -16 0000", []any{-7, 3, 31, -16, 0}},
 		{"9223372036854775807 -9223372036854775808", []any{9223372036854775807, -9223372036854775808}},
 		{`"a\n\"b\"\\"`, []any{"a\n\"b\"\\"}},
 		{`"it\'s" "it's"`, []any{"it's", "it's"}},
@@ -41,7 +41,7 @@ func TestUnmarshal(t *testing.T) {
 func TestUnmarshalErrors(t *testing.T) {
 	for _, in := range []string{
 		"(", ")", "(a", `"abc`, `"a\`, `"\q"`, "'",
-		"1.5", "0x", "12abc", "0xZZ", "017x", "9223372036854775808", "0x8000000000000000",
+		"1.5", "0x", "12abc", "0xZZ", "017x", "9223372036854775808", "0x1F", "-0x10",
 	} {
 		if _, err := Unmarshal(in); err == nil {
 			t.Errorf("Unmarshal(%q): expected error", in)

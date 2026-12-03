@@ -5,7 +5,7 @@ import (
 	"testing"
 )
 
-var line = strings.Repeat(`(define f (lambda (x y) (if (= x 0) "zero\n" (+ x y 0x1F -7)))) ; c
+var line = strings.Repeat(`(define f (lambda (x y) (if (= x 0) "zero\n" (+ x y 31 -7)))) ; c
 `, 50)
 
 func BenchmarkHighlight(b *testing.B) {

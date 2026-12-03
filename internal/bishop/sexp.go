@@ -182,22 +182,10 @@ func (p *parser) atom() (any, error) {
 	return n, nil
 }
 
-// number parses decimal or 0x hex with an optional sign. ParseInt's base 0
-// is avoided because it would also read 017 as octal and accept 0b and _.
-// ParseInt takes the sign itself, so only hex, whose prefix sits between
-// sign and digits, needs a new string.
+// number parses a signed decimal. ParseInt's base 0 is avoided because it
+// would also read 017 as octal and accept 0x, 0b and _.
 func number(tok string) (int, error) {
-	sign, digits := "", tok
-	if tok[0] == '+' || tok[0] == '-' {
-		sign, digits = tok[:1], tok[1:]
-	}
-	var n int64
-	var err error
-	if len(digits) > 2 && digits[0] == '0' && (digits[1] == 'x' || digits[1] == 'X') {
-		n, err = strconv.ParseInt(sign+digits[2:], 16, 0)
-	} else {
-		n, err = strconv.ParseInt(tok, 10, 0)
-	}
+	n, err := strconv.ParseInt(tok, 10, 0)
 	if err != nil {
 		return 0, err
 	}

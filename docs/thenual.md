@@ -47,16 +47,16 @@ as two expressions: `a` and `'b`.
 ### Numbers
 
 A token is read as a number when it starts with a digit, or with `+` or
-`-` followed by a digit. Decimal and hexadecimal are accepted:
+`-` followed by a digit. Only decimal is accepted:
 
 ```scheme
-42   -7   +3   0x1F   0X1f   -0x10
+42   -7   +3   007
 ```
 
 Every number is a signed 64-bit integer. A token that looks like a
-number but does not parse is an error, not a symbol: `1.5`, `0x`,
-`12abc`, `0xZZ` and `9223372036854775808` are all rejected. There is no
-octal (`017` is decimal 17), no binary, and no `_` digit separator.
+number but does not parse is an error, not a symbol: `1.5`, `0x1F`,
+`12abc` and `9223372036854775808` are all rejected. There is no
+hexadecimal, no octal (`017` is decimal 17), no binary, and no `_` digit separator.
 
 A lone `+` or `-` is a symbol, which is why `(- 5)` works. So is `-x`.
 
@@ -100,7 +100,7 @@ a plain symbol.
 
 | Type      | Written as     | Predicate    |
 |-----------|----------------|--------------|
-| number    | `42`, `0x1F`   | `number?`    |
+| number    | `42`, `-7`     | `number?`    |
 | string    | `"hello"`      | `string?`    |
 | symbol    | `foo`          | `symbol?`    |
 | list      | `(1 2 3)`, `()`| `list?`      |
@@ -130,7 +130,7 @@ reads as a symbol and evaluates to zero:
 ```scheme
 nil               ; => 0
 'nil              ; => nil   (the symbol)
-(= nil 0x0000)    ; => 1
+(= nil 0)         ; => 1
 (= 'nil 0)        ; => 0
 ```
 
@@ -547,7 +547,7 @@ not equal to anything, not even itself (section 6.3).
 | `(string->number s)`       | the number `s` spells                    |
 
 `string->number` accepts exactly what the reader accepts as a number
-literal, so `"-0x10"` gives `-16`, while `"1.5"`, `"abc"` and `"1 2"`
+literal, so `"-16"` gives `-16`, while `"0x10"`, `"1.5"`, `"abc"` and `"1 2"`
 are errors. `number->string` always writes decimal.
 
 ### 6.7 Boxes
