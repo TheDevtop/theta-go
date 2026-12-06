@@ -59,6 +59,7 @@ func Load(env *bishop.Env) {
 		"empty?":     empty,
 
 		"concat":         concat,
+		"fmt":            format,
 		"substring":      substring,
 		"symbol->string": tostring,
 		"number->string": itoa,

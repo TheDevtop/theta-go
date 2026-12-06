@@ -20,6 +20,57 @@ func concat(a []any) (any, error) {
 	return b.String(), nil
 }
 
+// (fmt format args...) supports %d, %s, %v and %%; %v prints any value as the reader would read it.
+func format(a []any) (any, error) {
+	if len(a) == 0 {
+		return nil, fmt.Errorf("fmt wants at least 1 argument, got 0")
+	}
+	f, err := arg[string]("fmt", a, 0)
+	if err != nil {
+		return nil, err
+	}
+	args := a[1:]
+	out := make([]any, 0, len(args))
+	for i := 0; i < len(f); i++ {
+		if f[i] != '%' {
+			continue
+		}
+		i++
+		if i == len(f) {
+			return nil, fmt.Errorf("fmt: trailing %% in %q", f)
+		}
+		if f[i] == '%' {
+			continue
+		}
+		n := len(out)
+		if n == len(args) {
+			return nil, fmt.Errorf("fmt: missing argument for %%%c", f[i])
+		}
+		switch f[i] {
+		case 'd':
+			v, err := arg[int]("fmt", args, n)
+			if err != nil {
+				return nil, err
+			}
+			out = append(out, v)
+		case 's':
+			v, err := arg[string]("fmt", args, n)
+			if err != nil {
+				return nil, err
+			}
+			out = append(out, v)
+		case 'v':
+			out = append(out, show(args[n]))
+		default:
+			return nil, fmt.Errorf("fmt: unknown verb %%%c", f[i])
+		}
+	}
+	if len(out) != len(args) {
+		return nil, fmt.Errorf("fmt: %d arguments for %d verbs", len(args), len(out))
+	}
+	return fmt.Sprintf(f, out...), nil
+}
+
 // (substring s start end) takes bytes [start, end).
 func substring(a []any) (any, error) {
 	if err := arity("substring", a, 3); err != nil {

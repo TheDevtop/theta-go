@@ -541,6 +541,7 @@ not equal to anything, not even itself (section 6.3).
 | Procedure                  | Result                                   |
 |----------------------------|------------------------------------------|
 | `(concat s...)`            | the strings joined; `(concat)` is `""`   |
+| `(fmt format x...)`        | `format` with each verb replaced by an `x` |
 | `(substring s start end)`  | bytes `start` up to but not including `end` |
 | `(symbol->string sym)`     | the spelling of `sym`                    |
 | `(number->string n)`       | `n` in decimal                           |
@@ -549,6 +550,26 @@ not equal to anything, not even itself (section 6.3).
 `string->number` accepts exactly what the reader accepts as a number
 literal, so `"-16"` gives `-16`, while `"0x10"`, `"1.5"`, `"abc"` and `"1 2"`
 are errors. `number->string` always writes decimal.
+
+`fmt` replaces each verb in `format` with the next argument, in order:
+
+| Verb | Argument | Written as                            |
+|------|----------|---------------------------------------|
+| `%d` | number   | decimal                               |
+| `%s` | string   | its bytes, unquoted                   |
+| `%v` | any      | its printed form (section 3)          |
+| `%%` | none     | a literal `%`                         |
+
+A mismatched type, an unknown verb, a trailing `%`, or a count of
+arguments different from the count of verbs is an error. Since `%v`
+uses the printed form, a string shows up quoted; use `%s` for its bare
+text.
+
+```scheme
+(fmt "%d %v" 10 (list 1 2 3))     ; => "10 (1 2 3)"
+(fmt "%s=%v" "name" "theta")      ; => "name=\"theta\""
+(fmt "100%%")                     ; => "100%"
+```
 
 ### 6.7 Boxes
 
